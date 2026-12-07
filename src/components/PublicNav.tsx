@@ -3,10 +3,9 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ArrowDownToLine, Film, Menu, X } from 'lucide-react';
+import { Film, Menu, X } from 'lucide-react';
 
 const NAV_LINKS = [
-  { href: '/', label: 'Beranda' },
   { href: '/about', label: 'Tentang' },
   { href: '/privacy', label: 'Privasi' },
   { href: '/contact', label: 'Kontak' },
@@ -15,14 +14,6 @@ const NAV_LINKS = [
 export default function PublicNav({ siteName }: { siteName: string }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
-
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 10);
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
 
   useEffect(() => {
     setOpen(false);
@@ -38,7 +29,7 @@ export default function PublicNav({ siteName }: { siteName: string }) {
   }, [open]);
 
   return (
-    <header className={`lz-nav ${scrolled ? 'is-scrolled' : ''}`}>
+    <header className="lz-nav">
       <div className="lz-nav-inner">
         <Link className="lz-brand" href="/" onClick={() => setOpen(false)}>
           <span className="lz-logo" aria-hidden="true">
@@ -46,7 +37,7 @@ export default function PublicNav({ siteName }: { siteName: string }) {
           </span>
           <span className="lz-brand-text">
             <span className="lz-brand-name">{siteName}</span>
-            <span className="lz-brand-sub">Video Downloader</span>
+            <span className="lz-brand-sub">Unduhan video</span>
           </span>
         </Link>
 
@@ -67,21 +58,15 @@ export default function PublicNav({ siteName }: { siteName: string }) {
           })}
         </nav>
 
-        <div className="lz-nav-actions">
-          <Link href={pathname === '/' ? '#unduh' : '/#unduh'} className="lz-nav-cta">
-            <ArrowDownToLine size={15} className="lz-cta-ico" />
-            <span>Mulai Unduh</span>
-          </Link>
-          <button
-            type="button"
-            className={`lz-nav-toggle ${open ? 'is-open' : ''}`}
-            onClick={() => setOpen((m) => !m)}
-            aria-label={open ? 'Tutup menu' : 'Buka menu'}
-            aria-expanded={open}
-          >
-            {open ? <X size={20} /> : <Menu size={20} />}
-          </button>
-        </div>
+        <button
+          type="button"
+          className={`lz-nav-toggle ${open ? 'is-open' : ''}`}
+          onClick={() => setOpen((m) => !m)}
+          aria-label={open ? 'Tutup menu' : 'Buka menu'}
+          aria-expanded={open}
+        >
+          {open ? <X size={20} /> : <Menu size={20} />}
+        </button>
       </div>
 
       {open ? (
@@ -103,21 +88,7 @@ export default function PublicNav({ siteName }: { siteName: string }) {
               className={pathname === '/privacy' ? 'active' : ''}
               onClick={() => setOpen(false)}
             >
-              Kebijakan Privasi
-            </Link>
-            <Link
-              href="/terms"
-              className={pathname === '/terms' ? 'active' : ''}
-              onClick={() => setOpen(false)}
-            >
-              Syarat &amp; Ketentuan
-            </Link>
-            <Link
-              href="/dmca"
-              className={pathname === '/dmca' ? 'active' : ''}
-              onClick={() => setOpen(false)}
-            >
-              DMCA
+              Privasi
             </Link>
             <Link
               href="/contact"
@@ -125,13 +96,6 @@ export default function PublicNav({ siteName }: { siteName: string }) {
               onClick={() => setOpen(false)}
             >
               Kontak
-            </Link>
-            <Link
-              href={pathname === '/' ? '#unduh' : '/#unduh'}
-              className="lz-mobile-cta"
-              onClick={() => setOpen(false)}
-            >
-              <ArrowDownToLine size={16} /> Mulai Unduh Video
             </Link>
           </nav>
         </>
