@@ -3350,96 +3350,7 @@ a {
   display: none;
 }
 
-/* ---------- top navigation ---------- */
-.lz-nav {
-  position: sticky;
-  top: 0;
-  z-index: 50;
-  padding: calc(9px + env(safe-area-inset-top, 0px)) max(20px, env(safe-area-inset-right, 0px)) 9px
-    max(20px, env(safe-area-inset-left, 0px));
-  background: rgba(7, 8, 12, 0.72);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  backdrop-filter: blur(20px) saturate(180%);
-}
-.lz-nav-inner {
-  max-width: 1120px;
-  margin: 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-.lz-brand {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  color: inherit;
-}
-.lz-logo {
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
-  color: #fff;
-  background: #14532d;
-  flex-shrink: 0;
-}
-.lz-brand-text {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.1;
-}
-.lz-brand-name {
-  font-family: var(--font-display);
-  font-size: 15.5px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  color: var(--txt);
-}
-.lz-brand-sub {
-  font-size: 10.5px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--faint);
-  margin-top: 2px;
-}
-.lz-nav-links {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  margin-left: auto;
-}
-.lz-nav-link {
-  padding: 8px 12px;
-  border-radius: 9px;
-  font-size: 13.5px;
-  font-weight: 500;
-  color: var(--muted);
-  transition: color 0.2s var(--ease), background 0.2s var(--ease);
-}
-.lz-nav-link:hover {
-  color: var(--txt);
-  background: rgba(255, 255, 255, 0.05);
-}
-.lz-nav-cta {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: 10px;
-  padding: 9px 16px;
-  border-radius: 10px;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: #fff;
-  background: #14532d;
-  transition: transform 0.18s var(--ease), background-color 0.2s var(--ease);
-}
-.lz-nav-cta:hover {
-  color: #fff;
-  transform: translateY(-1px);
-  filter: brightness(1.07);
-}
+/* ---------- top navigation (defined in Unified Minimalist Navbar below) ---------- */
 
 /* ---------- shell ---------- */
 .lz-main {
@@ -4020,9 +3931,6 @@ a {
 
 /* ---------- responsive ---------- */
 @media (max-width: 760px) {
-  .lz-nav-links {
-    display: none;
-  }
   .lz-form {
     flex-direction: column;
   }
@@ -4073,19 +3981,6 @@ a {
 }
 
 /* ============================================================
-   Navbar — spread brand & menu to the edges (less centered)
-   ============================================================ */
-.lz-nav-inner {
-  max-width: none;
-}
-@media (min-width: 900px) {
-  .lz-nav {
-    padding-left: clamp(24px, 3.2vw, 60px);
-    padding-right: clamp(24px, 3.2vw, 60px);
-  }
-}
-
-/* ============================================================
    Light theme — public landing + info pages
    Minimalist solid dark green & white, zero gradients.
    ============================================================ */
@@ -4131,23 +4026,6 @@ body:has(.theme-light)::after {
 }
 .theme-light .lz-aurora {
   display: none;
-}
-
-/* nav */
-.theme-light .lz-nav {
-  background: rgba(255, 255, 255, 0.94);
-  border-bottom-color: var(--border);
-}
-.theme-light .lz-nav-link:hover {
-  background: var(--surface-2);
-}
-.theme-light .lz-logo {
-  background: #14532d;
-  box-shadow: none;
-}
-.theme-light .lz-nav-cta {
-  background: #14532d;
-  box-shadow: none;
 }
 
 /* hero */
@@ -4345,40 +4223,8 @@ body:has(.theme-light)::after {
 }
 
 /* ============================================================
-   Mobile Navigation & Enhanced Responsiveness
+   Enhanced Mobile Responsiveness
    ============================================================ */
-.lz-nav-toggle {
-  display: none;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  color: var(--txt);
-  cursor: pointer;
-}
-.lz-mobile-nav {
-  display: none;
-  flex-direction: column;
-  gap: 4px;
-  padding: 10px 16px 14px;
-  border-top: 1px solid var(--border);
-  background: var(--surface-solid);
-}
-.lz-mobile-nav a {
-  display: block;
-  padding: 10px 12px;
-  border-radius: 10px;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--txt);
-  transition: background 0.15s ease;
-}
-.lz-mobile-nav a:hover {
-  background: var(--surface-2);
-}
 .lz-player-badge {
   margin-left: auto;
   font-size: 11px;
@@ -4390,12 +4236,6 @@ body:has(.theme-light)::after {
 }
 
 @media (max-width: 760px) {
-  .lz-nav-toggle {
-    display: inline-flex;
-  }
-  .lz-mobile-nav {
-    display: flex;
-  }
   .lz-media-actions {
     flex-direction: column;
     align-items: stretch;
@@ -4710,26 +4550,51 @@ body:has(.theme-light)::after {
 .lz-nav.is-scrolled .lz-nav-inner {
   height: 60px;
 }
+.lz-brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  color: inherit;
+  text-decoration: none;
+  flex-shrink: 0;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.lz-brand:active {
+  transform: scale(0.97);
+}
 .lz-logo {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
   width: 38px;
   height: 38px;
   border-radius: 11px;
   background: #14532d;
   color: #ffffff;
   box-shadow: 0 4px 12px -4px rgba(20, 83, 45, 0.45);
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
-.lz-brand:active {
-  transform: scale(0.97);
+.lz-brand:hover .lz-logo {
+  transform: scale(1.06) rotate(-3deg);
+}
+.lz-brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
 }
 .lz-brand-name {
+  font-family: var(--font-display);
   font-size: 15.5px;
   font-weight: 700;
+  letter-spacing: -0.01em;
   color: #0d1f17;
 }
 .lz-brand-sub {
   font-size: 10.5px;
   letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: #5b7568;
+  margin-top: 2px;
 }
 .lz-nav-pill {
   position: relative;
@@ -4745,7 +4610,7 @@ body:has(.theme-light)::after {
   position: absolute;
   top: 4px;
   bottom: 4px;
-  left: 4px;
+  left: 0;
   border-radius: 9px;
   background: #ffffff;
   box-shadow:
@@ -4852,6 +4717,17 @@ body:has(.theme-light)::after {
   box-shadow: none;
 }
 .lz-nav-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  border: 1px solid #dce5df;
+  background: #f1f5f3;
+  color: #0d1f17;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
   transition:
     background-color 0.16s ease,
     border-color 0.16s ease,
@@ -4883,6 +4759,7 @@ body:has(.theme-light)::after {
   flex-direction: column;
   gap: 4px;
   box-shadow: 0 18px 36px -16px rgba(13, 31, 23, 0.2);
+  animation: slideDownMenu 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .lz-mobile-nav a {
   display: flex;
@@ -4894,6 +4771,10 @@ body:has(.theme-light)::after {
   font-weight: 500;
   color: #2f4b3d;
   transition: background-color 0.16s ease, color 0.16s ease, transform 0.16s ease;
+}
+.lz-mobile-nav a:hover {
+  background: #f1f5f3;
+  color: #0d1f17;
 }
 .lz-mobile-nav a:active {
   transform: scale(0.98);
@@ -4914,10 +4795,20 @@ body:has(.theme-light)::after {
   font-weight: 600 !important;
 }
 
+@media (min-width: 761px) {
+  .lz-mobile-nav,
+  .lz-mobile-backdrop {
+    display: none;
+  }
+}
+
 @media (max-width: 760px) {
   .lz-nav-pill,
   .lz-nav-cta {
     display: none;
+  }
+  .lz-nav-toggle {
+    display: inline-flex;
   }
   .lz-nav-inner,
   .lz-nav.is-scrolled .lz-nav-inner {
@@ -5247,32 +5138,6 @@ body:has(.theme-light)::after {
   50% {
     box-shadow: 0 0 0 6px rgba(22, 163, 74, 0);
   }
-}
-
-/* Navbar animations */
-.lz-nav {
-  transition: box-shadow 0.2s ease, border-color 0.2s ease;
-}
-.lz-brand {
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-}
-.lz-brand:hover .lz-logo {
-  transform: scale(1.06) rotate(-3deg);
-}
-.lz-logo {
-  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-.lz-nav-cta {
-  transition: background-color 0.18s ease, transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
-}
-.lz-nav-cta:hover {
-  box-shadow: 0 8px 20px -8px rgba(20, 83, 45, 0.55);
-}
-.lz-nav-cta:active {
-  transform: translateY(0) scale(0.97);
-}
-.lz-mobile-nav {
-  animation: slideDownMenu 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* Public hero & landing staggered animations */

@@ -74,6 +74,15 @@ export default function PublicNav({ siteName }: { siteName: string }) {
 
   useLayoutEffect(() => {
     updateGlider();
+    let cancelled = false;
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      document.fonts.ready.then(() => {
+        if (!cancelled) updateGlider();
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
   }, [updateGlider]);
 
   useEffect(() => {
@@ -105,7 +114,7 @@ export default function PublicNav({ siteName }: { siteName: string }) {
               className="lz-nav-glider"
               aria-hidden="true"
               style={{
-                transform: `translateX(${glider.left - 4}px)`,
+                transform: `translateX(${glider.left}px)`,
                 width: `${glider.width}px`,
               }}
             />
