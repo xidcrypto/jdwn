@@ -36,7 +36,18 @@ export default function PublicNav({ siteName }: { siteName: string }) {
             <Film size={18} />
           </span>
           <span className="lz-brand-text">
-            <span className="lz-brand-name">{siteName}</span>
+            <span className="lz-brand-name" aria-label={siteName}>
+              {Array.from(siteName).map((ch, i) => (
+                <span
+                  key={i}
+                  aria-hidden="true"
+                  className="lz-brand-char"
+                  style={{ '--ci': i } as React.CSSProperties}
+                >
+                  {ch === ' ' ? '\u00A0' : ch}
+                </span>
+              ))}
+            </span>
             <span className="lz-brand-sub">Unduhan video</span>
           </span>
         </Link>

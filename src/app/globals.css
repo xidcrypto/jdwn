@@ -4565,6 +4565,38 @@ body:has(.theme-light)::after {
   font-weight: 700;
   letter-spacing: -0.01em;
   color: #0d1f17;
+  display: inline-flex;
+  align-items: baseline;
+}
+.lz-brand-char {
+  display: inline-block;
+  animation: brandCharWave 3.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  animation-delay: calc(var(--ci, 0) * 90ms);
+  will-change: transform, color, opacity;
+}
+@keyframes brandCharWave {
+  0%,
+  12% {
+    transform: translateY(0);
+    color: #0d1f17;
+    opacity: 1;
+  }
+  20% {
+    transform: translateY(-2.5px);
+    color: #14532d;
+    opacity: 0.38;
+  }
+  30% {
+    transform: translateY(0);
+    color: #14532d;
+    opacity: 1;
+  }
+  42%,
+  100% {
+    transform: translateY(0);
+    color: #0d1f17;
+    opacity: 1;
+  }
 }
 .lz-brand-sub {
   font-size: 10.5px;
