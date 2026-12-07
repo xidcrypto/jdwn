@@ -100,7 +100,7 @@ export default function PublicApp({
   const [vpnBlocked, setVpnBlocked] = useState(false);
   const [cfg, setCfg] = useState<PublicSettings | null>(null);
   const [thumb, setThumb] = useState<'none' | 'portrait' | 'landscape'>('none');
-  const resultRef = useRef<HTMLElement | null>(null);
+  const resultRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     fetch('/api/public/visit', { method: 'POST' }).catch(() => undefined);
@@ -227,7 +227,8 @@ export default function PublicApp({
             ke perangkatmu. Satu halaman, selesai dalam sekejap.
           </p>
 
-          <div className="lz-tool" id="unduh">
+          {!result ? (
+            <div className="lz-tool" id="unduh">
             <form
               className="lz-form"
               onSubmit={(e) => {
@@ -294,8 +295,98 @@ export default function PublicApp({
                   bersifat sementara
                 </span>
               )}
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="lz-result lz-result-inline" id="unduh" ref={resultRef} style={{ scrollMarginTop: 76 }}>
+              <article className={`lz-media ${showPlayer ? 'playing' : ''}`}>
+                <div className={`lz-media-thumb lz-thumb-${thumb}`}>
+                  {showPlayer ? (
+                    <VideoPlayer
+                      src={result.streamUrl}
+                      poster={result.thumb}
+                      title={result.title || result.videoId}
+                    />
+                  ) : (
+                    <>
+                      {result.thumb ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={result.thumb}
+                          alt={result.title ? `Pratinjau: ${result.title}` : 'Pratinjau video'}
+                          onLoad={(e) => {
+                            const img = e.currentTarget;
+                            setThumb(img.naturalHeight > img.naturalWidth ? 'portrait' : 'landscape');
+                          }}
+                          onError={(e) => {
+                            (e.currentTarget as HTMLImageElement).style.display = 'none';
+                            setThumb('none');
+                          }}
+                        />
+                      ) : null}
+                      {!result.thumb || thumb === 'none' ? <Film className="ph" size={44} /> : null}
+                      <button
+                        type="button"
+                        className="lz-thumb-play"
+                        onClick={togglePlayer}
+                        aria-label="Putar pratinjau video"
+                        title="Putar pratinjau video"
+                      >
+                        <Play size={22} fill="currentColor" />
+                      </button>
+                    </>
+                  )}
+                </div>
+                <div className="lz-media-body">
+                  <span className="lz-media-tag">
+                    <CheckCircle2 size={13} /> Siap diunduh
+                  </span>
+                  <h3 className="lz-media-title">{result.title || result.videoId}</h3>
+                  <div className="lz-media-meta">
+                    <span>
+                      <Clock size={13} />
+                      {result.expiresAt
+                        ? 'Berlaku hingga ' + new Date(result.expiresAt).toLocaleString('id-ID')
+                        : 'Tautan sementara'}
+                    </span>
+                    <span>
+                      <ShieldCheck size={13} /> Tidak disimpan di server
+                    </span>
+                    {formatBytes(result.sizeBytes) ? (
+                      <span>
+                        <Film size={13} /> {formatBytes(result.sizeBytes)}
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="lz-media-actions">
+                    <button className="btn" onClick={handleDownload}>
+                      <Download size={17} /> Unduh MP4
+                    </button>
+                    <button className="btn ghost" onClick={togglePlayer}>
+                      {showPlayer ? <Film size={17} /> : <Play size={17} />}
+                      {showPlayer ? 'Sembunyikan' : 'Pratinjau'}
+                    </button>
+                    <button className="btn ghost" onClick={reset}>
+                      <Wand2 size={17} /> Video lain
+                    </button>
+                  </div>
+
+                  {showAds && cfg?.adDownloadCode ? (
+                    <div className="ad-slot ad-download" aria-label="Iklan">
+                      <span className="ad-tag">Iklan</span>
+                      <AdSlot html={cfg.adDownloadCode} />
+                    </div>
+                  ) : null}
+                  {showPlayer && showAds && cfg?.adPlayerCode ? (
+                    <div className="ad-slot ad-player" aria-label="Iklan">
+                      <span className="ad-tag">Iklan</span>
+                      <AdSlot html={cfg.adPlayerCode} />
+                    </div>
+                  ) : null}
+                </div>
+              </article>
+            </div>
+          )}
 
           <ul className="lz-trust">
             <li>
@@ -312,97 +403,6 @@ export default function PublicApp({
             </li>
           </ul>
         </section>
-
-        {result ? (
-          <section className="lz-result" ref={resultRef} style={{ scrollMarginTop: 76 }}>
-            <article className={`lz-media ${showPlayer ? 'playing' : ''}`}>
-              <div className={`lz-media-thumb lz-thumb-${thumb}`}>
-                {showPlayer ? (
-                  <VideoPlayer
-                    src={result.streamUrl}
-                    poster={result.thumb}
-                    title={result.title || result.videoId}
-                  />
-                ) : (
-                  <>
-                    {result.thumb ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={result.thumb}
-                        alt={result.title ? `Pratinjau: ${result.title}` : 'Pratinjau video'}
-                        onLoad={(e) => {
-                          const img = e.currentTarget;
-                          setThumb(img.naturalHeight > img.naturalWidth ? 'portrait' : 'landscape');
-                        }}
-                        onError={(e) => {
-                          (e.currentTarget as HTMLImageElement).style.display = 'none';
-                          setThumb('none');
-                        }}
-                      />
-                    ) : null}
-                    {!result.thumb || thumb === 'none' ? <Film className="ph" size={44} /> : null}
-                    <button
-                      type="button"
-                      className="lz-thumb-play"
-                      onClick={togglePlayer}
-                      aria-label="Putar pratinjau video"
-                      title="Putar pratinjau video"
-                    >
-                      <Play size={22} fill="currentColor" />
-                    </button>
-                  </>
-                )}
-              </div>
-              <div className="lz-media-body">
-                <span className="lz-media-tag">
-                  <CheckCircle2 size={13} /> Siap diunduh
-                </span>
-                <h3 className="lz-media-title">{result.title || result.videoId}</h3>
-                <div className="lz-media-meta">
-                  <span>
-                    <Clock size={13} />
-                    {result.expiresAt
-                      ? 'Berlaku hingga ' + new Date(result.expiresAt).toLocaleString('id-ID')
-                      : 'Tautan sementara'}
-                  </span>
-                  <span>
-                    <ShieldCheck size={13} /> Tidak disimpan di server
-                  </span>
-                  {formatBytes(result.sizeBytes) ? (
-                    <span>
-                      <Film size={13} /> {formatBytes(result.sizeBytes)}
-                    </span>
-                  ) : null}
-                </div>
-                <div className="lz-media-actions">
-                  <button className="btn" onClick={handleDownload}>
-                    <Download size={17} /> Unduh MP4
-                  </button>
-                  <button className="btn ghost" onClick={togglePlayer}>
-                    {showPlayer ? <Film size={17} /> : <Play size={17} />}
-                    {showPlayer ? 'Sembunyikan' : 'Pratinjau'}
-                  </button>
-                  <button className="btn ghost" onClick={reset}>
-                    <Wand2 size={17} /> Video lain
-                  </button>
-                </div>
-
-                {showAds && cfg?.adDownloadCode ? (
-                  <div className="ad-slot ad-download" aria-label="Iklan">
-                    <span className="ad-tag">Iklan</span>
-                    <AdSlot html={cfg.adDownloadCode} />
-                  </div>
-                ) : null}
-                {showPlayer && showAds && cfg?.adPlayerCode ? (
-                  <div className="ad-slot ad-player" aria-label="Iklan">
-                    <span className="ad-tag">Iklan</span>
-                    <AdSlot html={cfg.adPlayerCode} />
-                  </div>
-                ) : null}
-              </div>
-            </article>
-          </section>
-        ) : null}
 
         <section className="lz-sources" aria-label="Sumber yang didukung">
           <span className="lz-sources-label">Format &amp; sumber yang didukung</span>
