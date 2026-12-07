@@ -315,24 +315,43 @@ export default function PublicApp({
 
         {result ? (
           <section className="lz-result" ref={resultRef} style={{ scrollMarginTop: 76 }}>
-            <article className="lz-media">
+            <article className={`lz-media ${showPlayer ? 'playing' : ''}`}>
               <div className={`lz-media-thumb lz-thumb-${thumb}`}>
-                {result.thumb ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={result.thumb}
-                    alt={result.title ? `Pratinjau: ${result.title}` : 'Pratinjau video'}
-                    onLoad={(e) => {
-                      const img = e.currentTarget;
-                      setThumb(img.naturalHeight > img.naturalWidth ? 'portrait' : 'landscape');
-                    }}
-                    onError={(e) => {
-                      (e.currentTarget as HTMLImageElement).style.display = 'none';
-                      setThumb('none');
-                    }}
+                {showPlayer ? (
+                  <VideoPlayer
+                    src={result.streamUrl}
+                    poster={result.thumb}
+                    title={result.title || result.videoId}
                   />
-                ) : null}
-                {!result.thumb || thumb === 'none' ? <Film className="ph" size={44} /> : null}
+                ) : (
+                  <>
+                    {result.thumb ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={result.thumb}
+                        alt={result.title ? `Pratinjau: ${result.title}` : 'Pratinjau video'}
+                        onLoad={(e) => {
+                          const img = e.currentTarget;
+                          setThumb(img.naturalHeight > img.naturalWidth ? 'portrait' : 'landscape');
+                        }}
+                        onError={(e) => {
+                          (e.currentTarget as HTMLImageElement).style.display = 'none';
+                          setThumb('none');
+                        }}
+                      />
+                    ) : null}
+                    {!result.thumb || thumb === 'none' ? <Film className="ph" size={44} /> : null}
+                    <button
+                      type="button"
+                      className="lz-thumb-play"
+                      onClick={togglePlayer}
+                      aria-label="Putar pratinjau video"
+                      title="Putar pratinjau video"
+                    >
+                      <Play size={22} fill="currentColor" />
+                    </button>
+                  </>
+                )}
               </div>
               <div className="lz-media-body">
                 <span className="lz-media-tag">
@@ -374,31 +393,14 @@ export default function PublicApp({
                     <AdSlot html={cfg.adDownloadCode} />
                   </div>
                 ) : null}
-              </div>
-            </article>
-
-            {showPlayer ? (
-              <div className="lz-player">
-                <div className="lz-player-bar">
-                  <span className="lz-player-dot" aria-hidden="true" />
-                  <span>Pratinjau Video</span>
-                  {formatBytes(result.sizeBytes) ? (
-                    <span className="lz-player-badge">{formatBytes(result.sizeBytes)}</span>
-                  ) : null}
-                </div>
-                {showAds && cfg?.adPlayerCode ? (
+                {showPlayer && showAds && cfg?.adPlayerCode ? (
                   <div className="ad-slot ad-player" aria-label="Iklan">
                     <span className="ad-tag">Iklan</span>
                     <AdSlot html={cfg.adPlayerCode} />
                   </div>
                 ) : null}
-                <VideoPlayer
-                  src={result.streamUrl}
-                  poster={result.thumb}
-                  title={result.title || result.videoId}
-                />
               </div>
-            ) : null}
+            </article>
           </section>
         ) : null}
 
