@@ -21,6 +21,7 @@ import {
 import AdSlot from './AdSlot';
 import DevGuard from './DevGuard';
 import PublicNav from './PublicNav';
+import { Reveal, ScrollProgress } from './ScrollReveal';
 import SiteFooter from './SiteFooter';
 import VideoPlayer from './VideoPlayer';
 import { homeFaq } from '@/lib/seo';
@@ -209,6 +210,7 @@ export default function PublicApp({
 
   return (
     <div className="pub theme-light">
+      <ScrollProgress />
       <DevGuard enabled={cfg?.devGuardEnabled === true} />
 
       <PublicNav siteName={siteName} />
@@ -422,71 +424,89 @@ export default function PublicApp({
         </section>
 
         <section className="lz-block">
-          <header className="lz-head">
-            <span className="lz-kicker">Alur kerja</span>
-            <h2 className="lz-h2">Tiga langkah, selesai.</h2>
-            <p className="lz-sub">Dirancang seminimal mungkin—tanpa langkah yang membingungkan.</p>
-          </header>
+          <Reveal effect="fade-up">
+            <header className="lz-head">
+              <span className="lz-kicker">Alur kerja</span>
+              <h2 className="lz-h2">Tiga langkah, selesai.</h2>
+              <p className="lz-sub">Dirancang seminimal mungkin—tanpa langkah yang membingungkan.</p>
+            </header>
+          </Reveal>
           <ol className="lz-flow">
-            <li className="lz-flow-item">
-              <span className="lz-flow-num">01</span>
-              <h3>Salin tautan</h3>
-              <p>Buka video di aplikasi atau browser, lalu salin tautannya.</p>
-            </li>
-            <li className="lz-flow-item">
-              <span className="lz-flow-num">02</span>
-              <h3>Tempel &amp; proses</h3>
-              <p>Letakkan tautan pada kolom di atas, lalu tunggu beberapa saat.</p>
-            </li>
-            <li className="lz-flow-item">
-              <span className="lz-flow-num">03</span>
-              <h3>Simpan video</h3>
-              <p>Tekan tombol unduh untuk menyimpan video ke perangkatmu.</p>
-            </li>
+            <Reveal effect="fade-up" delay={0}>
+              <li className="lz-flow-item">
+                <span className="lz-flow-num">01</span>
+                <h3>Salin tautan</h3>
+                <p>Buka video di aplikasi atau browser, lalu salin tautannya.</p>
+              </li>
+            </Reveal>
+            <Reveal effect="fade-up" delay={90}>
+              <li className="lz-flow-item">
+                <span className="lz-flow-num">02</span>
+                <h3>Tempel &amp; proses</h3>
+                <p>Letakkan tautan pada kolom di atas, lalu tunggu beberapa saat.</p>
+              </li>
+            </Reveal>
+            <Reveal effect="fade-up" delay={180}>
+              <li className="lz-flow-item">
+                <span className="lz-flow-num">03</span>
+                <h3>Simpan video</h3>
+                <p>Tekan tombol unduh untuk menyimpan video ke perangkatmu.</p>
+              </li>
+            </Reveal>
           </ol>
         </section>
 
         <section className="lz-block">
-          <header className="lz-head">
-            <span className="lz-kicker">Kenapa memilih kami</span>
-            <h2 className="lz-h2">Cepat, bersih, dan aman.</h2>
-            <p className="lz-sub">
-              Fokus pada satu hal—membuat proses mengunduh video menjadi semudah mungkin.
-            </p>
-          </header>
+          <Reveal effect="fade-up">
+            <header className="lz-head">
+              <span className="lz-kicker">Kenapa memilih kami</span>
+              <h2 className="lz-h2">Cepat, bersih, dan aman.</h2>
+              <p className="lz-sub">
+                Fokus pada satu hal—membuat proses mengunduh video menjadi semudah mungkin.
+              </p>
+            </header>
+          </Reveal>
           <div className="lz-cards">
-            {BENEFITS.map((b) => {
+            {BENEFITS.map((b, i) => {
               const Icon = b.icon;
               return (
-                <article className="lz-card" key={b.title}>
-                  <span className="lz-card-icon">
-                    <Icon size={19} />
-                  </span>
-                  <h3>{b.title}</h3>
-                  <p>{b.body}</p>
-                </article>
+                <Reveal key={b.title} effect="zoom-in" delay={i * 75}>
+                  <article className="lz-card">
+                    <span className="lz-card-icon">
+                      <Icon size={19} />
+                    </span>
+                    <h3>{b.title}</h3>
+                    <p>{b.body}</p>
+                  </article>
+                </Reveal>
               );
             })}
           </div>
         </section>
 
         <section className="lz-block">
-          <header className="lz-head">
-            <span className="lz-kicker">Pertanyaan umum</span>
-            <h2 className="lz-h2">Hal yang sering ditanyakan.</h2>
-          </header>
+          <Reveal effect="fade-up">
+            <header className="lz-head">
+              <span className="lz-kicker">Pertanyaan umum</span>
+              <h2 className="lz-h2">Hal yang sering ditanyakan.</h2>
+            </header>
+          </Reveal>
           <div className="lz-qa">
             {homeFaq({ domainHint }).map((item, i) => (
-              <details key={item.q} open={i === 0}>
-                <summary>{item.q}</summary>
-                <div className="lz-qa-body">{item.a}</div>
-              </details>
+              <Reveal key={item.q} effect="fade-up" delay={i * 60}>
+                <details open={i === 0}>
+                  <summary>{item.q}</summary>
+                  <div className="lz-qa-body">{item.a}</div>
+                </details>
+              </Reveal>
             ))}
           </div>
         </section>
       </main>
 
-      <SiteFooter siteName={siteName} />
+      <Reveal effect="fade-up">
+        <SiteFooter siteName={siteName} />
+      </Reveal>
     </div>
   );
 }

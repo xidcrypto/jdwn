@@ -5372,7 +5372,117 @@ body:has(.theme-light)::after {
   }
 }
 
+/* ============================================================
+   Scroll Progress Bar & AOS Scroll-Triggered Reveals
+   ============================================================ */
+.lz-scroll-track {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 90;
+  pointer-events: none;
+  background: transparent;
+}
+.lz-scroll-bar {
+  height: 100%;
+  background: #14532d;
+  transition: width 0.08s linear;
+}
+
+.aos-item {
+  opacity: 0;
+  filter: blur(6px);
+  will-change: opacity, transform, filter;
+  transition:
+    opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.aos-item[data-aos-effect='fade-up'] {
+  transform: translateY(28px);
+}
+.aos-item[data-aos-effect='zoom-in'] {
+  transform: translateY(20px) scale(0.94);
+}
+.aos-item[data-aos-effect='fade-left'] {
+  transform: translateX(28px);
+}
+.aos-item[data-aos-effect='fade-right'] {
+  transform: translateX(-28px);
+}
+.aos-item.aos-in {
+  opacity: 1;
+  filter: blur(0);
+  transform: translate3d(0, 0, 0) scale(1);
+}
+.lz-flow > .aos-item,
+.lz-cards > .aos-item {
+  display: flex;
+}
+.lz-flow > .aos-item > .lz-flow-item,
+.lz-cards > .aos-item > .lz-card {
+  width: 100%;
+}
+
+/* Video Result Entrance & Stagger */
+@keyframes videoReveal {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translateY(18px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes playRing {
+  0% {
+    transform: scale(1);
+    opacity: 0.65;
+  }
+  100% {
+    transform: scale(1.48);
+    opacity: 0;
+  }
+}
+.lz-result-inline {
+  animation: videoReveal 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.lz-result-inline .lz-media-thumb {
+  animation: videoReveal 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.04s both;
+}
+.lz-result-inline .lz-media-tag {
+  animation: fadeUpSmooth 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
+}
+.lz-result-inline .lz-media-title {
+  animation: fadeUpSmooth 0.46s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both;
+}
+.lz-result-inline .lz-media-meta {
+  animation: fadeUpSmooth 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.18s both;
+}
+.lz-result-inline .lz-media-actions {
+  animation: fadeUpSmooth 0.54s cubic-bezier(0.22, 1, 0.36, 1) 0.22s both;
+}
+.lz-thumb-play::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 255, 255, 0.75);
+  animation: playRing 1.9s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  pointer-events: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .aos-item {
+    opacity: 1 !important;
+    filter: none !important;
+    transform: none !important;
+  }
   *,
   *::before,
   *::after {
