@@ -30,7 +30,8 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function HomePage() {
   const settings = await readSite();
   const siteName = settings?.siteName || 'Video Downloader';
-  const domainHint = settings?.allowAllDomains
+  const allowAll = settings ? settings.allowAllDomains : true;
+  const domainHint = allowAll
     ? 'website apa pun'
     : settings?.allowedDomains?.length
       ? settings.allowedDomains.join(', ')
@@ -40,7 +41,11 @@ export default async function HomePage() {
   return (
     <>
       <JsonLd data={homeStructuredLd(siteName, faq)} />
-      <PublicApp />
+      <PublicApp
+        initialSiteName={siteName}
+        initialAllowAll={allowAll}
+        initialDomainHint={domainHint}
+      />
     </>
   );
 }

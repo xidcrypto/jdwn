@@ -20,16 +20,27 @@ import {
 } from 'lucide-react';
 import AdSlot from './AdSlot';
 import DevGuard from './DevGuard';
+import PublicNav from './PublicNav';
 import SiteFooter from './SiteFooter';
+import VideoPlayer from './VideoPlayer';
 import { homeFaq } from '@/lib/seo';
 
 interface PublicResult {
+  source?: string;
   videoId: string;
   title: string;
   thumb: string | null;
   expiresAt: string | null;
+  sizeBytes?: number | null;
   streamUrl: string;
   downloadUrl: string;
+}
+
+function formatBytes(bytes?: number | null): string | null {
+  if (!bytes || bytes <= 0) return null;
+  const mb = bytes / (1024 * 1024);
+  if (mb >= 1) return `${mb.toFixed(1)} MB`;
+  return `${Math.round(bytes / 1024)} KB`;
 }
 
 interface PublicSettings {
@@ -72,7 +83,15 @@ const BENEFITS = [
   },
 ];
 
-export default function PublicApp() {
+export default function PublicApp({
+  initialSiteName,
+  initialAllowAll = true,
+  initialDomainHint = 'website apa pun',
+}: {
+  initialSiteName?: string;
+  initialAllowAll?: boolean;
+  initialDomainHint?: string;
+} = {}) {
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -97,11 +116,12 @@ export default function PublicApp() {
   }, [result]);
 
   const disabled = cfg?.publicEnabled === false;
-  const domainHint = cfg?.allowAllDomains
+  const allowAll = cfg ? cfg.allowAllDomains : initialAllowAll;
+  const domainHint = allowAll
     ? 'website apa pun'
     : cfg?.allowedDomains?.length
       ? cfg.allowedDomains.join(', ')
-      : 'situs sumber';
+      : initialDomainHint;
   const sample = cfg?.allowedDomains?.[0] || 'contoh.com';
 
   const submit = async () => {
@@ -159,7 +179,7 @@ export default function PublicApp() {
     }
   };
 
-  const siteName = cfg?.siteName || 'Video Downloader';
+  const siteName = cfg?.siteName || initialSiteName || 'Video Downloader';
   const showAds = cfg?.adsEnabled === true;
   const smartlinkOnDownload = cfg?.smartlinkEnabled === true && cfg?.smartlinkDownload === true;
   const smartlinkOnPlay = cfg?.smartlinkEnabled === true && cfg?.smartlinkPlayer === true;
@@ -190,33 +210,8 @@ export default function PublicApp() {
   return (
     <div className="pub theme-light">
       <DevGuard enabled={cfg?.devGuardEnabled === true} />
-      <div className="pub-grid" aria-hidden="true" />
-      <div className="lz-aurora" aria-hidden="true" />
 
-      <header className="lz-nav">
-        <div className="lz-nav-inner">
-          <Link className="lz-brand" href="/">
-            <span className="lz-logo">
-              <Film size={18} />
-            </span>
-            <span className="lz-brand-text">
-              <span className="lz-brand-name">{siteName}</span>
-              <span className="lz-brand-sub">Unduhan video</span>
-            </span>
-          </Link>
-          <nav className="lz-nav-links" aria-label="Navigasi utama">
-            <Link href="/about" className="lz-nav-link">
-              Tentang
-            </Link>
-            <Link href="/privacy" className="lz-nav-link">
-              Privasi
-            </Link>
-            <Link href="/contact" className="lz-nav-link">
-              Kontak
-            </Link>
-          </nav>
-        </div>
-      </header>
+      <PublicNav siteName={siteName} />
 
       <main className="lz-main">
         <section className="lz-hero">
@@ -354,6 +349,11 @@ export default function PublicApp() {
                   <span>
                     <ShieldCheck size={13} /> Tidak disimpan di server
                   </span>
+                  {formatBytes(result.sizeBytes) ? (
+                    <span>
+                      <Film size={13} /> {formatBytes(result.sizeBytes)}
+                    </span>
+                  ) : null}
                 </div>
                 <div className="lz-media-actions">
                   <button className="btn" onClick={handleDownload}>
@@ -380,7 +380,11 @@ export default function PublicApp() {
             {showPlayer ? (
               <div className="lz-player">
                 <div className="lz-player-bar">
-                  <span className="lz-player-dot" aria-hidden="true" /> Pratinjau
+                  <span className="lz-player-dot" aria-hidden="true" />
+                  <span>Pratinjau Video</span>
+                  {formatBytes(result.sizeBytes) ? (
+                    <span className="lz-player-badge">{formatBytes(result.sizeBytes)}</span>
+                  ) : null}
                 </div>
                 {showAds && cfg?.adPlayerCode ? (
                   <div className="ad-slot ad-player" aria-label="Iklan">
@@ -388,16 +392,30 @@ export default function PublicApp() {
                     <AdSlot html={cfg.adPlayerCode} />
                   </div>
                 ) : null}
-                <video src={result.streamUrl} controls playsInline autoPlay />
+                <VideoPlayer
+                  src={result.streamUrl}
+                  poster={result.thumb}
+                  title={result.title || result.videoId}
+                />
               </div>
             ) : null}
           </section>
         ) : null}
 
         <section className="lz-sources" aria-label="Sumber yang didukung">
-          <span className="lz-sources-label">Bekerja dengan situs yang kamu gunakan</span>
+          <span className="lz-sources-label">Format &amp; sumber yang didukung</span>
           <div className="lz-sources-row">
-            <span className="lz-sources-more">{domainHint}</span>
+            {allowAll ? (
+              <>
+                <span className="lz-source-chip">Semua URL Publik</span>
+                <span className="lz-source-chip">MP4 Langsung</span>
+                <span className="lz-source-chip">HLS / M3U8</span>
+                <span className="lz-source-chip">WebM</span>
+                <span className="lz-source-chip">Embed Player</span>
+              </>
+            ) : (
+              <span className="lz-sources-more">{domainHint}</span>
+            )}
           </div>
         </section>
 

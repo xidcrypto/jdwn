@@ -18,7 +18,7 @@ function PlayMark({ box, tri }: { box: number; tri: number }) {
         alignItems: 'center',
         justifyContent: 'center',
         borderRadius: Math.round(box * 0.26),
-        background: 'linear-gradient(135deg, #6d8cff 0%, #22d3ee 100%)',
+        background: '#14532d',
       }}
     >
       <div
@@ -55,34 +55,10 @@ export default async function OpengraphImage() {
           flexDirection: 'column',
           justifyContent: 'space-between',
           padding: '58px 64px 52px',
-          background: 'linear-gradient(150deg, #0a0b10 0%, #141a34 55%, #0e1330 100%)',
+          background: '#0f291c',
           color: '#ffffff',
         }}
       >
-        <div
-          style={{
-            position: 'absolute',
-            top: -180,
-            right: -140,
-            width: 620,
-            height: 620,
-            borderRadius: 9999,
-            background: 'radial-gradient(circle, rgba(109,140,255,0.45) 0%, rgba(109,140,255,0) 70%)',
-            display: 'flex',
-          }}
-        />
-        <div
-          style={{
-            position: 'absolute',
-            bottom: -220,
-            left: -160,
-            width: 560,
-            height: 560,
-            borderRadius: 9999,
-            background: 'radial-gradient(circle, rgba(34,211,238,0.30) 0%, rgba(34,211,238,0) 70%)',
-            display: 'flex',
-          }}
-        />
 
         {/* brand */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>

@@ -16,10 +16,10 @@ export function absoluteUrl(path = '/'): string {
 export const SITE_TAGLINE = 'Unduh video favoritmu, cepat dan mudah.';
 
 export const SITE_DESCRIPTION =
-  'Unduh video dari situs yang didukung secara cepat, gratis, tanpa registrasi, dan tanpa watermark.';
+  'Unduh video dari berbagai situs dan tautan langsung (MP4, HLS/M3U8, WebM) secara cepat, gratis, tanpa registrasi, dan tanpa watermark.';
 
 export const SITE_SHORT_DESCRIPTION =
-  'Unduh video dan audio dari berbagai platform dengan cepat, gratis, dan tanpa registrasi.';
+  'Unduh video online dari berbagai URL dengan cepat, gratis, tanpa watermark, dan tanpa registrasi.';
 
 export const SITE_KEYWORDS = [
   'video downloader',
@@ -28,6 +28,8 @@ export const SITE_KEYWORDS = [
   'unduh video online',
   'video downloader gratis',
   'unduh video tanpa watermark',
+  'download video mp4',
+  'm3u8 to mp4',
   'no watermark video',
   'free video downloader',
   'online video downloader',

@@ -37,6 +37,9 @@ export async function extractWithFailover(embedUrl: string): Promise<FailoverRes
       return { ...result, proxyId: null, proxy: 'langsung (tanpa proxy)' };
     } catch (e) {
       lastErr = e as Error;
+      if (lastErr.message.startsWith('not_found:')) {
+        throw lastErr;
+      }
       if (p) {
         await prisma.proxy.update({
           where: { id: p.id },

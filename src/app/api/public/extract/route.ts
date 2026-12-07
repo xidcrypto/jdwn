@@ -68,7 +68,7 @@ export async function POST(req: Request) {
     );
   }
 
-  const referer = new URL(clean).origin + '/';
+  const referer = clean;
 
   // Parser halaman embed jwplyr.
   try {
@@ -81,19 +81,22 @@ export async function POST(req: Request) {
     const base = '/d/' + encodeURIComponent(token);
     return NextResponse.json({
       ok: true,
-      source: 'jwplyr',
+      source: r.source || 'jwplyr',
       videoId: r.videoId,
       title: r.title,
       thumb: r.thumb,
       expiresAt: r.expiresAt,
+      sizeBytes: r.sizeBytes ?? null,
       streamUrl: base,
       downloadUrl: base + '?download=1&name=' + encodeURIComponent(r.title || r.videoId),
     });
   } catch (e) {
     await recordExtract(req, false, clean, vpn);
+    const msg = (e as Error).message || 'Gagal mengekstrak video.';
+    const status = msg.includes('not_found:') ? 404 : msg.includes('captcha_required:') ? 403 : 502;
     return NextResponse.json(
-      { error: (e as Error).message || 'Gagal mengekstrak video.' },
-      { status: 502 },
+      { error: msg.replace(/^(not_found|captcha_required):\s*/i, '') },
+      { status },
     );
   }
 }

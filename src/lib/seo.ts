@@ -59,10 +59,41 @@ export function softwareApplicationLd(siteName: string) {
     publisher: { '@id': `${SITE_URL}/#organization` },
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'IDR' },
     featureList: [
-      'Unduh video dari situs yang didukung',
+      'Mendukung berbagai URL dan tautan video langsung (MP4, HLS/M3U8, WebM)',
+      'Pemutar video pratinjau terintegrasi dengan kontrol lengkap',
       'Tanpa registrasi dan tanpa aplikasi tambahan',
       'Tanpa watermark',
       'Kualitas video maksimal dari sumber',
+    ],
+  };
+}
+
+export function howToLd(siteName: string) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'HowTo',
+    name: `Cara mengunduh video di ${siteName}`,
+    description: 'Tiga langkah mudah mengunduh video online tanpa aplikasi tambahan.',
+    totalTime: 'PT1M',
+    step: [
+      {
+        '@type': 'HowToStep',
+        position: 1,
+        name: 'Salin tautan video',
+        text: 'Buka video di aplikasi atau browser, lalu salin tautan halamannya.',
+      },
+      {
+        '@type': 'HowToStep',
+        position: 2,
+        name: 'Tempel & proses',
+        text: 'Tempel tautan pada kolom input di halaman utama lalu tekan Unduh.',
+      },
+      {
+        '@type': 'HowToStep',
+        position: 3,
+        name: 'Pratinjau & simpan video',
+        text: 'Putar pratinjau video atau langsung unduh file MP4 ke perangkatmu.',
+      },
     ],
   };
 }
@@ -112,7 +143,7 @@ export function organizationWithSiteLd(siteName: string) {
 export function homeStructuredLd(siteName: string, faq: FaqItem[]) {
   return {
     '@context': 'https://schema.org',
-    '@graph': [softwareApplicationLd(siteName), faqLd(faq)],
+    '@graph': [softwareApplicationLd(siteName), howToLd(siteName), faqLd(faq)],
   };
 }
 
@@ -194,11 +225,13 @@ export function pageMetadata({
       title: fullTitle,
       description,
       url,
+      images: [{ url: absoluteUrl('/opengraph-image'), width: 1200, height: 630, alt: fullTitle }],
     },
     twitter: {
       card: 'summary_large_image',
       title: fullTitle,
       description,
+      images: [absoluteUrl('/opengraph-image')],
     },
   };
 }

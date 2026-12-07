@@ -2,15 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import DataTable from './DataTable';
 import {
   Activity,
   Ban,
   BarChart3,
   Check,
-  ChevronLeft,
-  ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
   CircleAlert,
   CircleCheck,
   ClipboardList,
@@ -36,7 +33,6 @@ import {
   Plus,
   RefreshCw,
   Save,
-  Search,
   Server,
   Settings,
   ShieldAlert,
@@ -509,11 +505,6 @@ export default function AdminApp() {
   const [logs, setLogs] = useState<LogsData | null>(null);
   const [logsLoading, setLogsLoading] = useState(false);
   const [logType, setLogType] = useState('');
-  const [logQuery, setLogQuery] = useState('');
-  const [logPage, setLogPage] = useState(1);
-  const [logPageSize, setLogPageSize] = useState(10);
-  const [visitorPage, setVisitorPage] = useState(1);
-  const [visitorPageSize, setVisitorPageSize] = useState(10);
   const [logDetail, setLogDetail] = useState<AccessLogRow | null>(null);
   const [visitorDetail, setVisitorDetail] = useState<VisitorLogRow | null>(null);
   const [settings, setSettings] = useState<AppSettings | null>(null);
@@ -682,14 +673,6 @@ export default function AdminApp() {
     }
   }, [token, loadProxies, loadStats, loadLogs, loadSettings]);
 
-  useEffect(() => {
-    setLogPage(1);
-  }, [logType, logQuery, logPageSize]);
-
-  useEffect(() => {
-    setVisitorPage(1);
-  }, [visitorPageSize]);
-
   /* ---------------- auth ---------------- */
 
   const doLogin = async () => {
@@ -824,6 +807,34 @@ export default function AdminApp() {
         body: JSON.stringify({ minFail: 5, onlyScraped: true }),
       });
       push('ok', 'Pembersihan selesai', `${d.deleted} proxy mati dihapus.`);
+      loadProxies();
+    } catch (e) {
+      push('err', 'Gagal menghapus', (e as Error).message);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const failedProxyCount = proxies.filter(
+    (r) => r.lastTestOk === false || (r.failCount || 0) > 0 || !r.enabled,
+  ).length;
+
+  const deleteFailedProxies = async () => {
+    const ok = await confirm({
+      title: 'Hapus semua proxy error / gagal?',
+      message: `${failedProxyCount} proxy yang gagal tes, memiliki fail count, atau nonaktif akan dihapus permanen.`,
+      confirmText: `Hapus ${failedProxyCount} proxy gagal`,
+      tone: 'danger',
+      icon: 'warning',
+    });
+    if (!ok) return;
+    setBusy('prune-failed');
+    try {
+      const d = await api<{ deleted: number }>('/api/proxies/prune', {
+        method: 'POST',
+        body: JSON.stringify({ mode: 'failed' }),
+      });
+      push('ok', 'Proxy error dihapus', `${d.deleted} proxy yang error/gagal telah dihapus.`);
       loadProxies();
     } catch (e) {
       push('err', 'Gagal menghapus', (e as Error).message);
@@ -1155,17 +1166,11 @@ export default function AdminApp() {
   const meta = viewMeta[view];
 
   const logRows = logs?.logs ?? [];
-  const lq = logQuery.trim().toLowerCase();
   const filteredLogs = logRows.filter((l) => {
     if (logType === 'blocked') {
-      if (l.type === 'extract' || l.type === 'download') return false;
-    } else if (logType && l.type !== logType) {
-      return false;
+      return l.type !== 'extract' && l.type !== 'download';
     }
-    if (!lq) return true;
-    return [l.ip, l.country, l.ua, l.detail, l.type].some((v) =>
-      (v || '').toLowerCase().includes(lq),
-    );
+    return !logType || l.type === logType;
   });
   const logCounts = {
     all: logRows.length,
@@ -1173,21 +1178,9 @@ export default function AdminApp() {
     download: logRows.filter((l) => l.type === 'download').length,
     blocked: logRows.filter((l) => l.type !== 'extract' && l.type !== 'download').length,
   };
-  const logTotal = filteredLogs.length;
-  const logTotalPages = Math.max(1, Math.ceil(logTotal / logPageSize));
-  const logPageSafe = Math.min(Math.max(logPage, 1), logTotalPages);
-  const logStart = logTotal ? (logPageSafe - 1) * logPageSize : 0;
-  const logEnd = Math.min(logStart + logPageSize, logTotal);
-  const pagedLogs = filteredLogs.slice(logStart, logEnd);
   const logDetailUA = logDetail ? parseUA(logDetail.ua) : null;
 
   const visitorRows = logs?.visitors ?? [];
-  const visitorTotal = visitorRows.length;
-  const visitorTotalPages = Math.max(1, Math.ceil(visitorTotal / visitorPageSize));
-  const visitorPageSafe = Math.min(Math.max(visitorPage, 1), visitorTotalPages);
-  const visitorStart = visitorTotal ? (visitorPageSafe - 1) * visitorPageSize : 0;
-  const visitorEnd = Math.min(visitorStart + visitorPageSize, visitorTotal);
-  const pagedVisitors = visitorRows.slice(visitorStart, visitorEnd);
   const visitorDetailUA = visitorDetail ? parseUA(visitorDetail.userAgent) : null;
 
   const maxDaily = Math.max(1, ...(stats?.daily.flatMap((d) => [d.visits, d.extracts, d.downloads]) ?? [1]));
@@ -1260,6 +1253,23 @@ export default function AdminApp() {
         </aside>
 
         <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+          {/* Topbar (desktop) */}
+          <header className="adm-topbar">
+            <div className="adm-topbar-left">
+              <span className="adm-crumb-root">Admin</span>
+              <span className="adm-crumb-sep">/</span>
+              <span className="adm-crumb-cur">{meta.title}</span>
+            </div>
+            <div className="adm-topbar-right">
+              <a className="btn ghost sm" href="/" target="_blank" rel="noreferrer">
+                <Globe size={14} /> Situs Publik
+              </a>
+              <button className="btn ghost sm" onClick={doLogout}>
+                <LogOut size={14} /> Keluar
+              </button>
+            </div>
+          </header>
+
           {/* Topbar (mobile) */}
           <header className="topbar-mobile">
             <div className="brand-mark">
@@ -1267,9 +1277,12 @@ export default function AdminApp() {
             </div>
             <div>
               <div className="t-title">{settings?.siteName || brandName || 'Admin Panel'}</div>
-              <div className="t-sub">{name || username || 'admin'}</div>
+              <div className="t-sub">{meta.title}</div>
             </div>
             <div className="spacer" />
+            <a className="btn ghost icon" href="/" target="_blank" rel="noreferrer" aria-label="Lihat Situs Publik">
+              <Globe size={16} />
+            </a>
             <button className="btn ghost icon" onClick={doLogout} aria-label="Keluar">
               <LogOut size={16} />
             </button>
@@ -1509,6 +1522,18 @@ export default function AdminApp() {
                           )}
                           Hapus gagal ≥5×
                         </button>
+                        <button
+                          className="btn danger"
+                          onClick={deleteFailedProxies}
+                          disabled={busy === 'prune-failed' || !failedProxyCount}
+                        >
+                          {busy === 'prune-failed' ? (
+                            <Loader2 className="spinner" size={16} />
+                          ) : (
+                            <Trash2 size={16} />
+                          )}
+                          Hapus semua yang gagal ({failedProxyCount})
+                        </button>
                         {busy ? (
                           <span className="status-line">
                             <Loader2 className="spinner" size={14} /> bekerja…
@@ -1524,6 +1549,19 @@ export default function AdminApp() {
                         </span>
                         <h2>Daftar Proxy</h2>
                         <div className="spacer" />
+                        <button
+                          className="btn danger sm"
+                          onClick={deleteFailedProxies}
+                          disabled={busy === 'prune-failed' || proxiesLoading || !failedProxyCount}
+                          title="Hapus semua proxy yang error/gagal"
+                        >
+                          {busy === 'prune-failed' ? (
+                            <Loader2 className="spinner" size={14} />
+                          ) : (
+                            <Eraser size={14} />
+                          )}
+                          Hapus error ({failedProxyCount})
+                        </button>
                         <button
                           className="btn danger sm"
                           onClick={deleteAllProxies}
@@ -1546,116 +1584,110 @@ export default function AdminApp() {
                         </button>
                       </div>
 
-                      <div className="table-wrap">
-                        <table className="table">
-                          <thead>
-                            <tr>
-                              <th>#</th>
-                              <th>Proxy</th>
-                              <th>Sumber</th>
-                              <th>Status</th>
-                              <th>Fail</th>
-                              <th>Tes terakhir</th>
-                              <th>Aksi</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {proxiesLoading && !proxies.length ? (
-                              Array.from({ length: 4 }).map((_, i) => (
-                                <tr key={i}>
-                                  {Array.from({ length: 7 }).map((__, j) => (
-                                    <td key={j}>
-                                      <div className="skeleton" style={{ height: 16, width: j === 1 ? 160 : 60 }} />
-                                    </td>
-                                  ))}
-                                </tr>
-                              ))
-                            ) : !proxies.length ? (
-                              <tr>
-                                <td colSpan={7}>
-                                  <EmptyState
-                                    title="Belum ada proxy"
-                                    sub="Tambahkan manual atau scrape proxy gratis di atas."
-                                  />
-                                </td>
-                              </tr>
-                            ) : (
-                              proxies.map((r) => (
-                                <tr key={r.id}>
-                                  <td data-label="#">{r.id}</td>
-                                  <td data-label="Proxy" className="mono">
-                                    {r.proxy}
-                                  </td>
-                                  <td data-label="Sumber">
-                                    <span className={`badge ${r.source === 'scrape' ? 'neutral' : 'neutral'}`}>
-                                      {r.source === 'scrape' ? (
-                                        <>
-                                          <Globe size={11} /> gratis
-                                        </>
-                                      ) : (
-                                        <>
-                                          <Plus size={11} /> manual
-                                        </>
-                                      )}
-                                    </span>
-                                  </td>
-                                  <td data-label="Status">
-                                    <div className="row tight nowrap" style={{ justifyContent: 'flex-end' }}>
-                                      {r.enabled ? (
-                                        <span className="badge on">
-                                          <span className="dot" /> aktif
-                                        </span>
-                                      ) : (
-                                        <span className="badge off">
-                                          <span className="dot" /> nonaktif
-                                        </span>
-                                      )}
-                                      {r.lastTestOk === true ? (
-                                        <span className="badge on">tes ok</span>
-                                      ) : r.lastTestOk === false ? (
-                                        <span className="badge bad">tes gagal</span>
-                                      ) : null}
-                                    </div>
-                                  </td>
-                                  <td data-label="Fail">{r.failCount || 0}</td>
-                                  <td data-label="Tes terakhir" className="faint" style={{ fontSize: 12 }}>
-                                    {fmtDate(r.lastTestAt)}
-                                  </td>
-                                  <td data-label="Aksi">
-                                    <div className="row tight nowrap" style={{ justifyContent: 'flex-end' }}>
-                                      <button
-                                        className="btn ghost icon sm"
-                                        title="Uji proxy"
-                                        onClick={() => testProxy(r.id)}
-                                        disabled={busy === 'test-' + r.id}
-                                      >
-                                        {busy === 'test-' + r.id ? (
-                                          <Loader2 className="spinner" size={14} />
-                                        ) : (
-                                          <Zap size={14} />
-                                        )}
-                                      </button>
-                                      <button
-                                        className={`switch ${r.enabled ? 'on' : ''}`}
-                                        title={r.enabled ? 'Nonaktifkan' : 'Aktifkan'}
-                                        onClick={() => toggleProxy(r.id, !r.enabled)}
-                                        aria-label="Ubah status"
-                                      />
-                                      <button
-                                        className="btn danger icon sm"
-                                        title="Hapus"
-                                        onClick={() => delProxy(r.id)}
-                                      >
-                                        <Trash2 size={14} />
-                                      </button>
-                                    </div>
-                                  </td>
-                                </tr>
-                              ))
-                            )}
-                          </tbody>
-                        </table>
-                      </div>
+                      <DataTable
+                        data={proxies}
+                        loading={proxiesLoading}
+                        rowKey={(r) => r.id}
+                        itemLabel="proxy"
+                        searchPlaceholder="Cari proxy, sumber (gratis/manual), status…"
+                        searchValue={(r) =>
+                          `${r.proxy} ${r.source} ${r.enabled ? 'aktif' : 'nonaktif off'} ${
+                            r.lastTestOk === true ? 'ok' : r.lastTestOk === false ? 'gagal' : ''
+                          }`
+                        }
+                        emptyTitle="Belum ada proxy"
+                        emptySub="Tambahkan manual atau scrape proxy gratis di atas."
+                        columns={[
+                          {
+                            key: 'proxy',
+                            header: 'Proxy',
+                            sortValue: (r) => r.proxy,
+                            render: (r) => (
+                              <div className="proxy-cell">
+                                <span className="mono proxy-addr" title={r.proxy}>
+                                  {r.proxy}
+                                </span>
+                                <span className="proxy-src">
+                                  {r.source === 'scrape' ? 'gratis' : 'manual'}
+                                </span>
+                              </div>
+                            ),
+                          },
+                          {
+                            key: 'status',
+                            header: 'Status',
+                            sortValue: (r) => (r.enabled ? 2 : 0) + (r.lastTestOk ? 1 : 0),
+                            render: (r) => (
+                              <div className="row tight nowrap">
+                                {r.enabled ? (
+                                  <span className="badge on">
+                                    <span className="dot" /> Aktif
+                                  </span>
+                                ) : (
+                                  <span className="badge off">
+                                    <span className="dot" /> Off
+                                  </span>
+                                )}
+                                {r.lastTestOk === true ? (
+                                  <span className="badge on">OK</span>
+                                ) : r.lastTestOk === false ? (
+                                  <span className="badge bad">Gagal</span>
+                                ) : null}
+                                {r.failCount > 0 ? (
+                                  <span className="faint" style={{ fontSize: 11 }}>
+                                    {r.failCount}×
+                                  </span>
+                                ) : null}
+                              </div>
+                            ),
+                          },
+                          {
+                            key: 'lastTestAt',
+                            header: 'Tes',
+                            nowrap: true,
+                            sortValue: (r) => (r.lastTestAt ? new Date(r.lastTestAt).getTime() : 0),
+                            render: (r) => (
+                              <span className="faint" style={{ fontSize: 12 }} title={fmtDate(r.lastTestAt)}>
+                                {r.lastTestAt ? relTime(r.lastTestAt) : '—'}
+                              </span>
+                            ),
+                          },
+                          {
+                            key: 'actions',
+                            header: 'Aksi',
+                            align: 'right',
+                            render: (r) => (
+                              <div className="row tight nowrap" style={{ justifyContent: 'flex-end' }}>
+                                <button
+                                  className="btn ghost icon sm"
+                                  title="Uji proxy"
+                                  onClick={() => testProxy(r.id)}
+                                  disabled={busy === 'test-' + r.id}
+                                >
+                                  {busy === 'test-' + r.id ? (
+                                    <Loader2 className="spinner" size={14} />
+                                  ) : (
+                                    <Zap size={14} />
+                                  )}
+                                </button>
+                                <button
+                                  className={`switch ${r.enabled ? 'on' : ''}`}
+                                  title={r.enabled ? 'Nonaktifkan' : 'Aktifkan'}
+                                  onClick={() => toggleProxy(r.id, !r.enabled)}
+                                  aria-label="Ubah status"
+                                />
+                                <button
+                                  className="btn danger icon sm"
+                                  title="Hapus"
+                                  onClick={() => delProxy(r.id)}
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </div>
+                            ),
+                          },
+                        ]}
+                      />
                     </div>
                   </>
                 ) : null}
@@ -1774,197 +1806,128 @@ export default function AdminApp() {
                         </button>
                       </div>
 
-                      <div className="log-toolbar">
-                        <div className="log-filters">
-                          {[
-                            { key: '', label: 'Semua', n: logCounts.all },
-                            { key: 'extract', label: 'Ekstraksi', n: logCounts.extract },
-                            { key: 'download', label: 'Download', n: logCounts.download },
-                            { key: 'blocked', label: 'Diblokir', n: logCounts.blocked },
-                          ].map((f) => (
-                            <button
-                              key={f.key || 'all'}
-                              className={`chip ${logType === f.key ? 'active' : ''}`}
-                              onClick={() => setLogType(f.key)}
-                            >
-                              {f.label}
-                              <span className="chip-count">{f.n}</span>
-                            </button>
-                          ))}
-                        </div>
-                        <div className="log-search">
-                          <Search size={15} />
-                          <input
-                            value={logQuery}
-                            onChange={(e) => setLogQuery(e.target.value)}
-                            placeholder="Cari IP, negara, URL…"
-                            aria-label="Cari log"
-                          />
-                          {logQuery ? (
-                            <button
-                              className="log-search-x"
-                              onClick={() => setLogQuery('')}
-                              aria-label="Bersihkan pencarian"
-                            >
-                              <X size={13} />
-                            </button>
-                          ) : null}
-                        </div>
-                      </div>
-
-                      {!logs ? (
-                        <div className="skeleton" style={{ height: 200, borderRadius: 12 }} />
-                      ) : !filteredLogs.length ? (
-                        <EmptyState
-                          title={logRows.length ? 'Tidak ada yang cocok' : 'Belum ada log'}
-                          sub={
-                            logRows.length
-                              ? 'Coba ubah filter atau kata kunci pencarian.'
-                              : 'Aktivitas pengunjung akan tercatat di sini.'
-                          }
-                        />
-                      ) : (
-                        <>
-                        <div className="table-wrap">
-                          <table className="table log-table">
-                            <thead>
-                              <tr>
-                                <th>Waktu</th>
-                                <th>Tipe</th>
-                                <th>IP</th>
-                                <th>Negara</th>
-                                <th>Perangkat</th>
-                                <th>Detail</th>
-                                <th aria-label="Aksi" />
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {pagedLogs.map((l) => {
-                                const ua = parseUA(l.ua);
-                                return (
-                                  <tr
-                                    key={l.id}
-                                    className={`log-row ${l.isVpn ? 'row-warn' : ''}`}
-                                    onClick={() => setLogDetail(l)}
-                                  >
-                                    <td data-label="Waktu">
-                                      <div className="tcell-wrap">
-                                        <span className="tcell mono">{fmtDate(l.createdAt)}</span>
-                                        <span className="tcell-sub">{relTime(l.createdAt)}</span>
-                                      </div>
-                                    </td>
-                                    <td data-label="Tipe">
-                                      <span className={`log-type ${l.type} ${l.ok ? '' : 'bad'}`}>
-                                        {typeLabel(l.type)}
-                                      </span>
-                                    </td>
-                                    <td data-label="IP" className="mono nowrap">
-                                      {l.ip || '—'}
-                                      {l.isVpn ? <span className="vpn-tag">VPN</span> : null}
-                                    </td>
-                                    <td data-label="Negara" className="nowrap">
-                                      {l.country || '—'}
-                                    </td>
-                                    <td data-label="Perangkat">
-                                      <span className="ua-mini">
-                                        {ua.mobile ? <Smartphone size={14} /> : <Monitor size={14} />}
-                                        <span className="ua-name">{ua.browser}</span>
-                                        <span className="ua-os">{ua.platform}</span>
-                                      </span>
-                                    </td>
-                                    <td
-                                      data-label="Detail"
-                                      className="detail-cell mono"
-                                      title={l.detail || ''}
-                                    >
-                                      {l.detail || '—'}
-                                    </td>
-                                    <td data-label="Aksi" className="cell-action">
-                                      <button
-                                        type="button"
-                                        className="btn ghost icon sm"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          setLogDetail(l);
-                                        }}
-                                        title="Lihat detail"
-                                        aria-label="Lihat detail"
-                                      >
-                                        <Eye size={15} />
-                                      </button>
-                                    </td>
-                                  </tr>
-                                );
-                              })}
-                            </tbody>
-                          </table>
-                        </div>
-                        <div className="dt-foot">
-                          <div className="dt-foot-info">
-                            Menampilkan <b>{logStart + 1}</b>–<b>{logEnd}</b> dari{' '}
-                            <b>{logTotal}</b> log
-                            <span className="dt-ttl"> · otomatis terhapus setelah 24 jam</span>
+                      <DataTable
+                        data={filteredLogs}
+                        loading={!logs}
+                        rowKey={(l) => l.id}
+                        itemLabel="log"
+                        tableClassName="log-table"
+                        searchPlaceholder="Cari IP, negara, URL…"
+                        searchValue={(l) => `${l.ip ?? ''} ${l.country ?? ''} ${l.ua ?? ''} ${l.detail ?? ''} ${l.type}`}
+                        toolbarExtra={
+                          <div className="log-filters">
+                            {[
+                              { key: '', label: 'Semua', n: logCounts.all },
+                              { key: 'extract', label: 'Ekstraksi', n: logCounts.extract },
+                              { key: 'download', label: 'Download', n: logCounts.download },
+                              { key: 'blocked', label: 'Diblokir', n: logCounts.blocked },
+                            ].map((f) => (
+                              <button
+                                key={f.key || 'all'}
+                                className={`chip ${logType === f.key ? 'active' : ''}`}
+                                onClick={() => setLogType(f.key)}
+                              >
+                                {f.label}
+                                <span className="chip-count">{f.n}</span>
+                              </button>
+                            ))}
                           </div>
-                          <div className="dt-foot-ctrl">
-                            <label className="dt-size">
-                              Baris
-                              <select
-                                value={logPageSize}
-                                onChange={(e) => setLogPageSize(Number(e.target.value))}
-                                aria-label="Jumlah baris per halaman"
-                              >
-                                {[10, 25, 50, 100].map((n) => (
-                                  <option key={n} value={n}>
-                                    {n}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                            <div className="dt-pager">
-                              <button
-                                type="button"
-                                className="btn ghost icon sm"
-                                onClick={() => setLogPage(1)}
-                                disabled={logPageSafe <= 1}
-                                aria-label="Halaman pertama"
-                              >
-                                <ChevronsLeft size={15} />
-                              </button>
-                              <button
-                                type="button"
-                                className="btn ghost icon sm"
-                                onClick={() => setLogPage(logPageSafe - 1)}
-                                disabled={logPageSafe <= 1}
-                                aria-label="Halaman sebelumnya"
-                              >
-                                <ChevronLeft size={15} />
-                              </button>
-                              <span className="dt-page">
-                                {logPageSafe} / {logTotalPages}
+                        }
+                        emptyTitle={logRows.length ? 'Tidak ada yang cocok' : 'Belum ada log'}
+                        emptySub={
+                          logRows.length
+                            ? 'Coba ubah filter atau kata kunci pencarian.'
+                            : 'Aktivitas pengunjung akan tercatat di sini.'
+                        }
+                        footerNote={<span className="dt-ttl"> · otomatis terhapus setelah 24 jam</span>}
+                        onRowClick={(l) => setLogDetail(l)}
+                        rowClassName={(l) => `log-row ${l.isVpn ? 'row-warn' : ''}`}
+                        columns={[
+                          {
+                            key: 'createdAt',
+                            header: 'Waktu',
+                            sortValue: (l) => new Date(l.createdAt).getTime(),
+                            render: (l) => (
+                              <div className="tcell-wrap">
+                                <span className="tcell mono">{fmtDate(l.createdAt)}</span>
+                                <span className="tcell-sub">{relTime(l.createdAt)}</span>
+                              </div>
+                            ),
+                          },
+                          {
+                            key: 'type',
+                            header: 'Tipe',
+                            sortValue: (l) => l.type,
+                            render: (l) => (
+                              <span className={`log-type ${l.type} ${l.ok ? '' : 'bad'}`}>
+                                {typeLabel(l.type)}
                               </span>
+                            ),
+                          },
+                          {
+                            key: 'ip',
+                            header: 'IP',
+                            nowrap: true,
+                            className: 'mono',
+                            sortValue: (l) => l.ip ?? '',
+                            render: (l) => (
+                              <>
+                                {l.ip || '—'}
+                                {l.isVpn ? <span className="vpn-tag">VPN</span> : null}
+                              </>
+                            ),
+                          },
+                          {
+                            key: 'country',
+                            header: 'Negara',
+                            nowrap: true,
+                            sortValue: (l) => l.country ?? '',
+                            render: (l) => l.country || '—',
+                          },
+                          {
+                            key: 'ua',
+                            header: 'Perangkat',
+                            render: (l) => {
+                              const ua = parseUA(l.ua);
+                              return (
+                                <span className="ua-mini">
+                                  {ua.mobile ? <Smartphone size={14} /> : <Monitor size={14} />}
+                                  <span className="ua-name">{ua.browser}</span>
+                                  <span className="ua-os">{ua.platform}</span>
+                                </span>
+                              );
+                            },
+                          },
+                          {
+                            key: 'detail',
+                            header: 'Detail',
+                            className: 'detail-cell mono',
+                            render: (l) => (
+                              <span title={l.detail || ''}>{l.detail || '—'}</span>
+                            ),
+                          },
+                          {
+                            key: 'action',
+                            header: '',
+                            align: 'right',
+                            className: 'cell-action',
+                            render: (l) => (
                               <button
                                 type="button"
                                 className="btn ghost icon sm"
-                                onClick={() => setLogPage(logPageSafe + 1)}
-                                disabled={logPageSafe >= logTotalPages}
-                                aria-label="Halaman berikutnya"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setLogDetail(l);
+                                }}
+                                title="Lihat detail"
+                                aria-label="Lihat detail"
                               >
-                                <ChevronRight size={15} />
+                                <Eye size={15} />
                               </button>
-                              <button
-                                type="button"
-                                className="btn ghost icon sm"
-                                onClick={() => setLogPage(logTotalPages)}
-                                disabled={logPageSafe >= logTotalPages}
-                                aria-label="Halaman terakhir"
-                              >
-                                <ChevronsRight size={15} />
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                        </>
-                      )}
+                            ),
+                          },
+                        ]}
+                      />
                     </div>
 
                     <div className="card d2 animate-in">
@@ -1977,144 +1940,97 @@ export default function AdminApp() {
                         <span className="status-line">{logs?.visitors.length ?? 0} IP</span>
                       </div>
 
-                      {!logs ? (
-                        <div className="skeleton" style={{ height: 140, borderRadius: 12 }} />
-                      ) : !logs.visitors.length ? (
-                        <EmptyState
-                          title="Belum ada pengunjung"
-                          sub="Pengunjung unik akan muncul setelah ada kunjungan."
-                        />
-                      ) : (
-                        <>
-                        <div className="table-wrap">
-                          <table className="table log-table">
-                            <thead>
-                              <tr>
-                                <th>IP</th>
-                                <th>Negara</th>
-                                <th>Kunjungan</th>
-                                <th>Perangkat</th>
-                                <th>Terakhir</th>
-                                <th aria-label="Aksi" />
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {pagedVisitors.map((v) => {
-                                const ua = parseUA(v.userAgent);
-                                return (
-                                  <tr
-                                    key={v.id}
-                                    className={`log-row ${v.isVpn ? 'row-warn' : ''}`}
-                                    onClick={() => setVisitorDetail(v)}
-                                  >
-                                    <td data-label="IP" className="mono nowrap">
-                                      {v.ip || '—'}
-                                      {v.isVpn ? <span className="vpn-tag">VPN</span> : null}
-                                    </td>
-                                    <td data-label="Negara" className="nowrap">
-                                      {v.country || '—'}
-                                    </td>
-                                    <td data-label="Kunjungan">
-                                      <span className="hits-badge">{v.hits}×</span>
-                                    </td>
-                                    <td data-label="Perangkat">
-                                      <span className="ua-mini">
-                                        {ua.mobile ? <Smartphone size={14} /> : <Monitor size={14} />}
-                                        <span className="ua-name">{ua.browser}</span>
-                                        <span className="ua-os">{ua.platform}</span>
-                                      </span>
-                                    </td>
-                                    <td data-label="Terakhir" className="nowrap">
-                                      <div className="tcell-wrap">
-                                        <span className="tcell mono">{fmtDate(v.lastSeen)}</span>
-                                        <span className="tcell-sub">{relTime(v.lastSeen)}</span>
-                                      </div>
-                                    </td>
-                                    <td data-label="Aksi" className="cell-action">
-                                      <button
-                                        type="button"
-                                        className="btn ghost icon sm"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          setVisitorDetail(v);
-                                        }}
-                                        title="Lihat detail"
-                                        aria-label="Lihat detail"
-                                      >
-                                        <Eye size={15} />
-                                      </button>
-                                    </td>
-                                  </tr>
-                                );
-                              })}
-                            </tbody>
-                          </table>
-                        </div>
-                        <div className="dt-foot">
-                          <div className="dt-foot-info">
-                            Menampilkan <b>{visitorStart + 1}</b>–<b>{visitorEnd}</b> dari{' '}
-                            <b>{visitorTotal}</b> IP unik
-                          </div>
-                          <div className="dt-foot-ctrl">
-                            <label className="dt-size">
-                              Baris
-                              <select
-                                value={visitorPageSize}
-                                onChange={(e) => setVisitorPageSize(Number(e.target.value))}
-                                aria-label="Jumlah baris per halaman"
-                              >
-                                {[10, 25, 50, 100].map((n) => (
-                                  <option key={n} value={n}>
-                                    {n}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                            <div className="dt-pager">
+                      <DataTable
+                        data={visitorRows}
+                        loading={!logs}
+                        rowKey={(v) => v.id}
+                        itemLabel="IP unik"
+                        tableClassName="log-table"
+                        searchPlaceholder="Cari IP, negara, perangkat, path…"
+                        searchValue={(v) =>
+                          `${v.ip ?? ''} ${v.country ?? ''} ${v.userAgent ?? ''} ${
+                            v.isVpn ? 'vpn' : ''
+                          }`
+                        }
+                        emptyTitle="Belum ada pengunjung"
+                        emptySub="Pengunjung unik akan muncul setelah ada kunjungan."
+                        onRowClick={(v) => setVisitorDetail(v)}
+                        rowClassName={(v) => `log-row ${v.isVpn ? 'row-warn' : ''}`}
+                        columns={[
+                          {
+                            key: 'ip',
+                            header: 'IP',
+                            nowrap: true,
+                            className: 'mono',
+                            sortValue: (v) => v.ip ?? '',
+                            render: (v) => (
+                              <>
+                                {v.ip || '—'}
+                                {v.isVpn ? <span className="vpn-tag">VPN</span> : null}
+                              </>
+                            ),
+                          },
+                          {
+                            key: 'country',
+                            header: 'Negara',
+                            nowrap: true,
+                            sortValue: (v) => v.country ?? '',
+                            render: (v) => v.country || '—',
+                          },
+                          {
+                            key: 'hits',
+                            header: 'Kunjungan',
+                            sortValue: (v) => v.hits,
+                            render: (v) => <span className="hits-badge">{v.hits}×</span>,
+                          },
+                          {
+                            key: 'ua',
+                            header: 'Perangkat',
+                            render: (v) => {
+                              const ua = parseUA(v.userAgent);
+                              return (
+                                <span className="ua-mini">
+                                  {ua.mobile ? <Smartphone size={14} /> : <Monitor size={14} />}
+                                  <span className="ua-name">{ua.browser}</span>
+                                  <span className="ua-os">{ua.platform}</span>
+                                </span>
+                              );
+                            },
+                          },
+                          {
+                            key: 'lastSeen',
+                            header: 'Terakhir',
+                            nowrap: true,
+                            sortValue: (v) => new Date(v.lastSeen).getTime(),
+                            render: (v) => (
+                              <div className="tcell-wrap">
+                                <span className="tcell mono">{fmtDate(v.lastSeen)}</span>
+                                <span className="tcell-sub">{relTime(v.lastSeen)}</span>
+                              </div>
+                            ),
+                          },
+                          {
+                            key: 'action',
+                            header: '',
+                            align: 'right',
+                            className: 'cell-action',
+                            render: (v) => (
                               <button
                                 type="button"
                                 className="btn ghost icon sm"
-                                onClick={() => setVisitorPage(1)}
-                                disabled={visitorPageSafe <= 1}
-                                aria-label="Halaman pertama"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setVisitorDetail(v);
+                                }}
+                                title="Lihat detail"
+                                aria-label="Lihat detail"
                               >
-                                <ChevronsLeft size={15} />
+                                <Eye size={15} />
                               </button>
-                              <button
-                                type="button"
-                                className="btn ghost icon sm"
-                                onClick={() => setVisitorPage(visitorPageSafe - 1)}
-                                disabled={visitorPageSafe <= 1}
-                                aria-label="Halaman sebelumnya"
-                              >
-                                <ChevronLeft size={15} />
-                              </button>
-                              <span className="dt-page">
-                                {visitorPageSafe} / {visitorTotalPages}
-                              </span>
-                              <button
-                                type="button"
-                                className="btn ghost icon sm"
-                                onClick={() => setVisitorPage(visitorPageSafe + 1)}
-                                disabled={visitorPageSafe >= visitorTotalPages}
-                                aria-label="Halaman berikutnya"
-                              >
-                                <ChevronRight size={15} />
-                              </button>
-                              <button
-                                type="button"
-                                className="btn ghost icon sm"
-                                onClick={() => setVisitorPage(visitorTotalPages)}
-                                disabled={visitorPageSafe >= visitorTotalPages}
-                                aria-label="Halaman terakhir"
-                              >
-                                <ChevronsRight size={15} />
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                        </>
-                      )}
+                            ),
+                          },
+                        ]}
+                      />
                     </div>
                   </>
                 ) : null}

@@ -19,9 +19,19 @@ export interface AppSettings {
 
 export const DEFAULT_SETTINGS: AppSettings = {
   siteName: 'Video Downloader',
-  allowedDomains: ['jwplyr.com'],
+  allowedDomains: [
+    'jwplyr.com',
+    'acemgi.com',
+    'aceimg.com',
+    'aceimp.com',
+    'slicedrivp.com',
+    'slicedrive.com',
+    'slicedrive.cloud',
+    'videy.ai.id',
+    'videy.co',
+  ],
   allowedLinks: [],
-  allowAllDomains: false,
+  allowAllDomains: true,
   publicEnabled: true,
   adsEnabled: false,
   adDownloadCode: '',

@@ -226,7 +226,7 @@ async function createTunnel(target: URL, proxyUrl: URL, opts: FetchOpts = {}): P
   const tlsTimeoutMs = opts.tlsTimeoutMs || 20000;
   const tlsSock = await new Promise<tls.TLSSocket>((resolve, reject) => {
     const s = tls.connect({ socket: plainSock, servername: target.hostname }, () => resolve(s));
-    s.on('error', (e) => reject(new Error('TLS handshake gagal: ' + e.message)));
+    s.on('error', (e: Error) => reject(new Error('TLS handshake gagal: ' + e.message)));
     s.setTimeout(tlsTimeoutMs, () => {
       s.destroy();
       reject(new Error(`TLS handshake timeout (${Math.round(tlsTimeoutMs / 1000)} dtk)`));
@@ -424,6 +424,204 @@ export async function fetchText(
   return r;
 }
 
+// ---------- probe & cache manifest ----------
+
+const VIDEO_EXT_RE = /\.(mp4|m3u8|webm|mov|mpd)(\?|#|$)/i;
+const DIRECT_EXT_RE = /\.(mp4|m3u8|webm|mov)(\?|#|$)/i;
+
+export type ResolveSource =
+  | 'jwplyr'
+  | 'direct'
+  | 'acemgi'
+  | 'slicedrivp'
+  | 'videy-floki'
+  | 'slicedrive'
+  | 'aceimp'
+  | 'generic-html'
+  | 'unknown';
+
+export interface ProbeResult {
+  ok: boolean;
+  status: number;
+  contentType: string;
+  sizeBytes: number | null;
+  acceptRanges: boolean;
+  isHtml: boolean;
+  isVideo: boolean;
+  isHls: boolean;
+}
+
+const MANIFEST_TTL_MS = 4 * 60 * 60 * 1000; // 4 jam (sesuai Cache-Control: max-age=14400)
+const manifestCache = new Map<string, { exp: number; byId: Map<string, string> }>();
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+function parseSizeFromHeaders(
+  status: number,
+  contentRange: string | null,
+  contentLength: string | null,
+): number | null {
+  if (contentRange) {
+    const m = /\/(\d+)$/.exec(contentRange.trim());
+    if (m) {
+      const n = parseInt(m[1], 10);
+      if (!Number.isNaN(n)) return n;
+    }
+  }
+  if (status === 200 && contentLength) {
+    const n = parseInt(contentLength.trim(), 10);
+    if (!Number.isNaN(n)) return n;
+  }
+  return null;
+}
+
+function isMediaContentType(ct: string, url: string): { isVideo: boolean; isHls: boolean; isHtml: boolean } {
+  const lower = ct.toLowerCase().split(';')[0].trim();
+  const isHtml = lower === 'text/html' || lower === 'application/xhtml+xml';
+  if (isHtml) return { isVideo: false, isHls: false, isHtml: true };
+  const isM3u8Url = /\.m3u8(\?|#|$)/i.test(url);
+  const isHls =
+    lower === 'application/vnd.apple.mpegurl' ||
+    lower === 'application/x-mpegurl' ||
+    isM3u8Url;
+  const isVideo =
+    lower.startsWith('video/') ||
+    (isHls && lower !== 'application/json') ||
+    (lower === 'application/octet-stream' && VIDEO_EXT_RE.test(url));
+  return { isVideo, isHls, isHtml };
+}
+
+/**
+ * Verifikasi URL media dengan GET Range: bytes=0-0 (bukan HEAD, karena beberapa
+ * host seperti aceimp/slicedrivp mengembalikan 404/403 pada HEAD).
+ */
+export async function probeVideo(
+  videoUrl: string,
+  referer?: string | null,
+  proxyUrl?: string | null,
+): Promise<ProbeResult> {
+  const host = (() => {
+    try {
+      return new URL(videoUrl).hostname.toLowerCase();
+    } catch {
+      return '';
+    }
+  })();
+  const isAceimg = /aceimg+\.com$|aaceimg\.com$/.test(host);
+  const maxAttempts = isAceimg ? 2 : 1;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const pu = proxyUrl ? parseProxy(proxyUrl) : null;
+    const reqHeaders: Record<string, string> = {
+      'User-Agent': UA,
+      Range: 'bytes=0-0',
+      ...(referer ? { Referer: referer } : {}),
+    };
+
+    try {
+      if (!pu) {
+        const res = await fetch(videoUrl, {
+          headers: reqHeaders,
+          redirect: 'follow',
+          signal: AbortSignal.timeout(20000),
+        });
+        try {
+          await res.body?.cancel();
+        } catch {
+          /* abaikan */
+        }
+        const ct = res.headers.get('content-type') || '';
+        const { isVideo, isHls, isHtml } = isMediaContentType(ct, videoUrl);
+        const ok = (res.status === 200 || res.status === 206) && isVideo;
+        if (!ok && res.status === 403 && attempt < maxAttempts) {
+          await sleep(2500);
+          continue;
+        }
+        return {
+          ok,
+          status: res.status,
+          contentType: ct.split(';')[0].trim() || (isHls ? 'application/vnd.apple.mpegurl' : ''),
+          sizeBytes: ok
+            ? parseSizeFromHeaders(
+                res.status,
+                res.headers.get('content-range'),
+                res.headers.get('content-length'),
+              )
+            : null,
+          acceptRanges:
+            res.status === 206 ||
+            (res.headers.get('accept-ranges') || '').toLowerCase() === 'bytes',
+          isHtml,
+          isVideo,
+          isHls,
+        };
+      }
+
+      // Via proxy: buka stream sebentar untuk cek status & header lalu tutup.
+      const streamRes = await openVideoStream(videoUrl, {
+        referer: referer || undefined,
+        range: 'bytes=0-0',
+        proxyUrl,
+      });
+      try {
+        streamRes.stream.destroy();
+      } catch {
+        /* abaikan */
+      }
+      const ct = streamRes.headers['content-type'] || '';
+      const { isVideo, isHls, isHtml } = isMediaContentType(ct, videoUrl);
+      const ok = (streamRes.status === 200 || streamRes.status === 206) && isVideo;
+      return {
+        ok,
+        status: streamRes.status,
+        contentType: ct.split(';')[0].trim(),
+        sizeBytes: ok
+          ? parseSizeFromHeaders(
+              streamRes.status,
+              streamRes.headers['content-range'] || null,
+              streamRes.headers['content-length'] || null,
+            )
+          : null,
+        acceptRanges:
+          streamRes.status === 206 ||
+          (streamRes.headers['accept-ranges'] || '').toLowerCase() === 'bytes',
+        isHtml,
+        isVideo,
+        isHls,
+      };
+    } catch (e) {
+      const err = e as Error & { status?: number };
+      if (err.status === 403 && attempt < maxAttempts) {
+        await sleep(2500);
+        continue;
+      }
+      return {
+        ok: false,
+        status: err.status || 0,
+        contentType: '',
+        sizeBytes: null,
+        acceptRanges: false,
+        isHtml: false,
+        isVideo: false,
+        isHls: false,
+      };
+    }
+  }
+
+  return {
+    ok: false,
+    status: 0,
+    contentType: '',
+    sizeBytes: null,
+    acceptRanges: false,
+    isHtml: false,
+    isVideo: false,
+    isHls: false,
+  };
+}
+
 // ---------- ekstraksi utama ----------
 
 function parseExpiresAt(videoUrl: string): string | null {
@@ -439,9 +637,15 @@ export interface ExtractResult {
   videoUrl: string;
   expiresAt: string | null;
   thumb: string | null;
+  source?: ResolveSource;
+  contentType?: string | null;
+  sizeBytes?: number | null;
+  acceptRanges?: boolean;
+  method?: string;
+  warnings?: string[];
 }
 
-export async function extractVideoUrl(
+async function extractJwplyr(
   embedUrl: string,
   proxyUrl: string | null = null,
   opts: FetchOpts = {},
@@ -519,7 +723,412 @@ export async function extractVideoUrl(
     videoUrl,
     expiresAt: parseExpiresAt(videoUrl),
     thumb: info && info.im ? `https://i.jwplyr.com/image/${info.im}` : null,
+    source: 'jwplyr',
+    method: 'jwplyr /ip129jk -> stream.php',
   };
+}
+
+async function lookupManifest(
+  origin: string,
+  manifestPath: string,
+  id: string,
+  proxyUrl: string | null,
+  opts: FetchOpts,
+): Promise<string | null> {
+  const cacheKey = `${origin}${manifestPath}`;
+  const now = Date.now();
+  const cached = manifestCache.get(cacheKey);
+  if (cached && cached.exp > now) {
+    return cached.byId.get(id) ?? null;
+  }
+
+  const manifestUrl = `${origin}${manifestPath}?t=${now}`;
+  const r = await fetchText(
+    manifestUrl,
+    { Accept: 'application/json', Referer: `${origin}/` },
+    proxyUrl,
+    opts,
+  );
+  if (r.status !== 200) return null;
+
+  let data: { videos?: Array<{ id?: unknown; cdn?: unknown }> };
+  try {
+    data = JSON.parse(r.body);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(data?.videos)) return null;
+
+  const byId = new Map<string, string>();
+  for (const v of data.videos) {
+    if (v && v.id != null && typeof v.cdn === 'string' && v.cdn) {
+      byId.set(String(v.id), v.cdn);
+    }
+  }
+  manifestCache.set(cacheKey, { exp: now + MANIFEST_TTL_MS, byId });
+  return byId.get(id) ?? null;
+}
+
+async function resolveVideyFloki(
+  input: URL,
+  proxyUrl: string | null,
+  opts: FetchOpts,
+): Promise<ExtractResult | null> {
+  const id = input.pathname.split('/').filter(Boolean).pop() || '';
+  if (!id) return null;
+
+  for (const manifestPath of ['/floki.json', '/videos.json']) {
+    try {
+      const cdn = await lookupManifest(input.origin, manifestPath, id, proxyUrl, opts);
+      if (!cdn) continue;
+      const probe = await probeVideo(cdn, input.toString(), proxyUrl);
+      if (!probe.ok) continue;
+      return {
+        videoId: id,
+        title: id.replace(/\.[^.]+$/, '') || id,
+        videoUrl: cdn,
+        expiresAt: parseExpiresAt(cdn),
+        thumb: null,
+        source: manifestPath === '/floki.json' ? 'videy-floki' : 'slicedrive',
+        contentType: probe.contentType || 'video/mp4',
+        sizeBytes: probe.sizeBytes,
+        acceptRanges: probe.acceptRanges,
+        method: `${manifestPath.slice(1)} lookup on same origin, id == filename`,
+        warnings: ['Tombol Download di halaman adalah iklan, diabaikan'],
+      };
+    } catch {
+      /* coba manifest berikutnya */
+    }
+  }
+  return null;
+}
+
+async function resolveAcemgi(
+  input: URL,
+  proxyUrl: string | null,
+  opts: FetchOpts,
+): Promise<ExtractResult | null> {
+  const parts = input.pathname.split('/').filter(Boolean);
+  const id = parts.pop() || '';
+  if (!id) return null;
+
+  const candidate = `https://cdn.aceimg.com/${id}.mp4`;
+  const probe = await probeVideo(candidate, input.toString(), proxyUrl);
+  if (probe.ok) {
+    return {
+      videoId: id,
+      title: id,
+      videoUrl: candidate,
+      expiresAt: null,
+      thumb: null,
+      source: 'acemgi',
+      contentType: probe.contentType || 'video/mp4',
+      sizeBytes: probe.sizeBytes,
+      acceptRanges: probe.acceptRanges,
+      method: 'acemgi /v/<id> -> cdn.aceimg.com/<id>.mp4',
+      warnings: ['Tombol Download di halaman mengarah ke iklan, diabaikan'],
+    };
+  }
+
+  // Fallback: baca <source> di halaman HTML
+  const r = await fetchText(input.toString(), { Referer: input.toString() }, proxyUrl, opts);
+  if (r.status === 200) {
+    const m = r.body.match(/<source[^>]+src=["']([^"']+\.(?:mp4|m3u8|webm)[^"']*)["']/i);
+    if (m) {
+      const abs = absolutize(m[1], input.toString());
+      const p2 = await probeVideo(abs, input.toString(), proxyUrl);
+      if (p2.ok) {
+        return {
+          videoId: id,
+          title: id,
+          videoUrl: abs,
+          expiresAt: null,
+          thumb: null,
+          source: 'acemgi',
+          contentType: p2.contentType || 'video/mp4',
+          sizeBytes: p2.sizeBytes,
+          acceptRanges: p2.acceptRanges,
+          method: 'acemgi HTML <source>',
+          warnings: ['Tombol Download di halaman mengarah ke iklan, diabaikan'],
+        };
+      }
+    }
+  }
+  return null;
+}
+
+async function resolveSlicedrivp(
+  input: URL,
+  proxyUrl: string | null,
+  opts: FetchOpts,
+): Promise<ExtractResult> {
+  const inputStr = input.toString();
+  const id = input.pathname.split('/').filter(Boolean).pop() || 'video';
+
+  // Coba dengan Referer URL itu sendiri; jika 403, coba Referer https://slicedrive.com/
+  let r: FetchResult | null = null;
+  for (const ref of [inputStr, 'https://slicedrive.com/']) {
+    try {
+      r = await fetchText(inputStr, { Referer: ref }, proxyUrl, opts);
+      if (r.status === 200) break;
+    } catch (e) {
+      const err = e as Error & { status?: number };
+      if (err.status === 403 && ref === inputStr) continue;
+      if (err.status === 403) {
+        throw new Error('captcha_required: Halaman meminta verifikasi reCAPTCHA (403)');
+      }
+      throw e;
+    }
+  }
+  if (!r || r.status !== 200) {
+    throw new Error(`Halaman player HTTP ${r?.status ?? 403}`);
+  }
+  if (/lsrecap|recaptcha/i.test(r.body) && !/<source[^>]+src=/i.test(r.body)) {
+    throw new Error('captcha_required: Halaman meminta verifikasi reCAPTCHA');
+  }
+
+  const m =
+    r.body.match(/<source[^>]+src=["']([^"']+\.(?:mp4|m3u8|webm)[^"']*)["']/i) ||
+    r.body.match(/<video[^>]+src=["']([^"']+\.(?:mp4|m3u8|webm)[^"']*)["']/i);
+  if (!m) {
+    throw new Error('URL video tidak ditemukan di halaman player slicedrivp');
+  }
+  const videoUrl = absolutize(m[1], inputStr);
+  const probe = await probeVideo(videoUrl, inputStr, proxyUrl);
+  if (!probe.ok) {
+    throw new Error(`Video slicedrivp tidak valid (HTTP ${probe.status})`);
+  }
+
+  return {
+    videoId: id.replace(/\.[^.]+$/, '') || id,
+    title: id.replace(/\.[^.]+$/, '') || id,
+    videoUrl,
+    expiresAt: parseExpiresAt(videoUrl),
+    thumb: null,
+    source: 'slicedrivp',
+    contentType: probe.contentType || 'video/mp4',
+    sizeBytes: probe.sizeBytes,
+    acceptRanges: probe.acceptRanges,
+    method: 'slicedrivp HTML <source> dengan Referer wajib',
+  };
+}
+
+async function resolveAceimp(
+  input: URL,
+  proxyUrl: string | null,
+  opts: FetchOpts,
+): Promise<ExtractResult> {
+  const fParam = input.searchParams.get('f') || '';
+  const pathLast = input.pathname.split('/').filter(Boolean).pop() || '';
+  const rawId = (fParam || pathLast).replace(/\.[^.]+$/, '');
+  const inputStr = input.toString();
+
+  // Cek langsung bila URL adalah file MP4 langsung (bukan halaman ?f=)
+  if (!fParam && DIRECT_EXT_RE.test(input.pathname)) {
+    const directProbe = await probeVideo(inputStr, inputStr, proxyUrl);
+    if (directProbe.ok) {
+      return {
+        videoId: rawId,
+        title: rawId,
+        videoUrl: inputStr,
+        expiresAt: null,
+        thumb: null,
+        source: 'aceimp',
+        contentType: directProbe.contentType || 'video/mp4',
+        sizeBytes: directProbe.sizeBytes,
+        acceptRanges: directProbe.acceptRanges,
+        method: 'aceimp direct',
+      };
+    }
+  }
+
+  // Ambil HTML; jebakan aceimp: GET 200 bisa mengembalikan <source> video pengganti generik
+  // yang nama filenya berbeda dari ID yang diminta.
+  const r = await fetchText(inputStr, { Referer: inputStr }, proxyUrl, opts);
+  if (r.status === 404) {
+    throw new Error('not_found: File dihapus atau kedaluwarsa (CDN HTTP 404)');
+  }
+  if (r.status >= 300 && r.status < 400) {
+    throw new Error('not_found: File dihapus atau kedaluwarsa (redirect ke iklan)');
+  }
+  if (r.status === 200) {
+    const m = r.body.match(/<source[^>]+src=["']([^"']+\.mp4[^"']*)["']/i);
+    if (m) {
+      const candidate = absolutize(m[1], inputStr);
+      const candFile = new URL(candidate).pathname.split('/').pop() || '';
+      const candBase = candFile.replace(/\.[^.]+$/, '');
+      if (rawId && candBase !== rawId) {
+        throw new Error(
+          `not_found: File ${rawId} sudah dihapus/kedaluwarsa (host mengembalikan video pengganti ${candFile})`,
+        );
+      }
+      const probe = await probeVideo(candidate, inputStr, proxyUrl);
+      if (probe.ok) {
+        return {
+          videoId: rawId || candBase,
+          title: rawId || candBase,
+          videoUrl: candidate,
+          expiresAt: null,
+          thumb: null,
+          source: 'aceimp',
+          contentType: probe.contentType || 'video/mp4',
+          sizeBytes: probe.sizeBytes,
+          acceptRanges: probe.acceptRanges,
+          method: 'aceimp HTML <source> terverifikasi ID',
+        };
+      }
+    }
+  }
+  throw new Error('not_found: File dihapus atau tidak ditemukan (404)');
+}
+
+async function extractGenericHtml(
+  input: URL,
+  proxyUrl: string | null,
+  opts: FetchOpts,
+): Promise<ExtractResult> {
+  const inputStr = input.toString();
+  const r = await fetchText(inputStr, { Referer: inputStr }, proxyUrl, opts);
+  if (r.status === 404) throw new Error('not_found: Halaman tidak ditemukan (HTTP 404)');
+  if (r.status !== 200) throw new Error(`Halaman mengembalikan HTTP ${r.status}`);
+
+  // Jika ternyata halaman embed jwplyr
+  if (/\/ip129jk\?id=/.test(r.body)) {
+    return extractJwplyr(inputStr, proxyUrl, opts);
+  }
+
+  const candidates: string[] = [];
+  const push = (u?: string) => {
+    if (!u) return;
+    const unescaped = u.trim().replace(/\\\//g, '/').replace(/\\u002F/gi, '/');
+    const abs = absolutize(unescaped, inputStr);
+    if (/^https?:\/\//i.test(abs) && !candidates.includes(abs)) candidates.push(abs);
+  };
+
+  const normalizedBody = r.body
+    .replace(/\\"/g, '"')
+    .replace(/\\'/g, "'")
+    .replace(/\\\//g, '/');
+
+  for (const src of [r.body, normalizedBody]) {
+    for (const mm of src.matchAll(/<video[^>]+src=["']([^"']+)["']/gi)) push(mm[1]);
+    for (const mm of src.matchAll(/<source[^>]+src=["']([^"']+)["']/gi)) push(mm[1]);
+    for (const mm of src.matchAll(
+      /<meta[^>]+(?:property|name)=["'](?:og:video(?::url|:secure_url)?|twitter:player:stream)["'][^>]+content=["']([^"']+)["']/gi,
+    ))
+      push(mm[1]);
+    for (const mm of src.matchAll(/data-(?:src|file|video|url)=["']([^"']+)["']/gi)) push(mm[1]);
+    for (const mm of src.matchAll(
+      /(?:"contentUrl"|file|src|source|videoUrl|streamUrl|hls|mp4)\s*[:=]\s*["']([^"']+\.(?:mp4|m3u8|webm|mov)[^"']*)["']/gi,
+    ))
+      push(mm[1]);
+    for (const mm of src.matchAll(/["'](https?:[^"'\s<>]+\.(?:mp4|m3u8|webm|mov)[^"'\s<>]*)["']/gi))
+      push(mm[1]);
+  }
+
+  const titleMatch = r.body.match(/<title[^>]*>([^<]+)<\/title>/i);
+  const rawTitle = titleMatch ? decodeHtmlEntities(titleMatch[1]).trim() : '';
+  const id = input.pathname.split('/').filter(Boolean).pop() || 'video';
+
+  for (const cand of candidates) {
+    const probe = await probeVideo(cand, inputStr, proxyUrl);
+    if (probe.ok) {
+      return {
+        videoId: id.replace(/\.[^.]+$/, '') || id,
+        title: rawTitle || id.replace(/\.[^.]+$/, '') || id,
+        videoUrl: cand,
+        expiresAt: parseExpiresAt(cand),
+        thumb: null,
+        source: 'generic-html',
+        contentType: probe.contentType || 'video/mp4',
+        sizeBytes: probe.sizeBytes,
+        acceptRanges: probe.acceptRanges,
+        method: 'generic HTML parser + Range probe',
+      };
+    }
+  }
+
+  throw new Error('URL video tidak ditemukan atau tidak valid di halaman');
+}
+
+export async function resolveVideoUrl(
+  embedUrl: string,
+  proxyUrl: string | null = null,
+  opts: FetchOpts = {},
+): Promise<ExtractResult> {
+  const input = new URL(embedUrl);
+  const host = input.hostname.toLowerCase();
+
+  // 1. jwplyr (parser khusus /ip129jk -> stream.php)
+  if (host === 'jwplyr.com' || host.endsWith('.jwplyr.com')) {
+    return extractJwplyr(embedUrl, proxyUrl, opts);
+  }
+
+  // 2. aceimp (cek jebakan video pengganti generik / 404)
+  if (host === 'aceimp.com' || host.endsWith('.aceimp.com')) {
+    return resolveAceimp(input, proxyUrl, opts);
+  }
+
+  // 3. acemgi (/v/<id> -> cdn.aceimg.com/<id>.mp4)
+  if (host.includes('acemgi') && input.pathname.includes('/v/')) {
+    const res = await resolveAcemgi(input, proxyUrl, opts);
+    if (res) return res;
+  }
+
+  // 4. slicedrivp / slicedrive (wajib Referer + cek manifest jika ada)
+  if (host.includes('slicedrivp') || host.includes('slicedrive') || host.includes('slicedrivi')) {
+    if (host.includes('slicedrive.') || input.hash.startsWith('#/')) {
+      const fromManifest = await resolveVideyFloki(input, proxyUrl, opts);
+      if (fromManifest) return fromManifest;
+    }
+    return resolveSlicedrivp(input, proxyUrl, opts);
+  }
+
+  // 5. videy / videy-clone (manifest /floki.json per host)
+  if (/videy/i.test(host)) {
+    const fromManifest = await resolveVideyFloki(input, proxyUrl, opts);
+    if (fromManifest) return fromManifest;
+  }
+
+  // 6. URL berakhiran .mp4/.m3u8/.webm/.mov -> uji langsung dengan GET Range: bytes=0-0
+  //    Jika ternyata text/html, lanjutkan ke manifest/HTML parser!
+  if (DIRECT_EXT_RE.test(input.pathname)) {
+    const probe = await probeVideo(embedUrl, embedUrl, proxyUrl);
+    if (probe.ok) {
+      const id = input.pathname.split('/').filter(Boolean).pop() || 'video';
+      return {
+        videoId: id.replace(/\.[^.]+$/, '') || id,
+        title: id.replace(/\.[^.]+$/, '') || id,
+        videoUrl: embedUrl,
+        expiresAt: parseExpiresAt(embedUrl),
+        thumb: null,
+        source: 'direct',
+        contentType: probe.contentType || 'video/mp4',
+        sizeBytes: probe.sizeBytes,
+        acceptRanges: probe.acceptRanges,
+        method: 'direct Range probe',
+      };
+    }
+    if (probe.status === 404) {
+      throw new Error('not_found: File video tidak ditemukan (HTTP 404)');
+    }
+    // Jika text/html, coba /floki.json dulu sebelum fallback HTML
+    if (probe.isHtml) {
+      const fromManifest = await resolveVideyFloki(input, proxyUrl, opts);
+      if (fromManifest) return fromManifest;
+    }
+  }
+
+  // 7. Fallback generik HTML
+  return extractGenericHtml(input, proxyUrl, opts);
+}
+
+export async function extractVideoUrl(
+  embedUrl: string,
+  proxyUrl: string | null = null,
+  opts: FetchOpts = {},
+): Promise<ExtractResult> {
+  return resolveVideoUrl(embedUrl, proxyUrl, opts);
 }
 
 // ---------- streaming video (untuk /api/download) ----------

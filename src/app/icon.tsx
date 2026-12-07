@@ -13,7 +13,7 @@ export default function Icon() {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          background: 'linear-gradient(135deg, #6d8cff 0%, #22d3ee 100%)',
+          background: '#14532d',
           borderRadius: 16,
         }}
       >
